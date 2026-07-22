@@ -1,5 +1,6 @@
 /*
- * GOZ (Gates of Zendocon) instrumentation hook for Gearlynx.
+ * GOZ debug scratch pad — Phase 1/2 magnifying glass.
+ * Implementation lives in goz_debug.cpp (rewrite freely as focus moves).
  * Enabled when GOZ_DEBUG_HOOK is defined (Debug builds).
  */
 
@@ -11,9 +12,9 @@
 class M6502;
 class Memory;
 
-/* Called after each guest instruction when GOZ_DEBUG_HOOK is set.
- * pc = address of the instruction that just finished (m_prev_opcode_address).
- * Return true to request a debugger stop (sets CPU breakpoint hit). */
+/* After each guest insn. pc = insn that just ran.
+ * Return true to request debugger stop. */
 bool goz_debug_hook(M6502* cpu, Memory* memory, u16 pc);
 
 #endif /* GOZ_DEBUG_H */
+

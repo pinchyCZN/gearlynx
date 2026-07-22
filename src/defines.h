@@ -36,7 +36,7 @@
 "                          |___/            \n"
 
 #if defined(DEBUG)
-    #define GLYNX_DEBUG 1
+    //#define GLYNX_DEBUG 1
 #endif
 
 #define GLYNX_SCREEN_WIDTH 160
