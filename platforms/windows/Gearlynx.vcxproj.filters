@@ -240,6 +240,9 @@
     <ClInclude Include="..\..\src\m6502.h">
       <Filter>core</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\src\goz_debug.h">
+      <Filter>core</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\src\m6502_inline.h">
       <Filter>core</Filter>
     </ClInclude>
@@ -470,6 +473,9 @@
       <Filter>core</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\m6502.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\goz_debug.cpp">
       <Filter>core</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\m6502_functors.cpp">

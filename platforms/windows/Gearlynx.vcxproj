@@ -43,6 +43,7 @@
     <ClInclude Include="..\..\src\lcd_screen_inline.h" />
     <ClInclude Include="..\..\src\log.h" />
     <ClInclude Include="..\..\src\m6502.h" />
+    <ClInclude Include="..\..\src\goz_debug.h" />
     <ClInclude Include="..\..\src\m6502_inline.h" />
     <ClInclude Include="..\..\src\m6502_names.h" />
     <ClInclude Include="..\..\src\m6502_opcodes_inline.h" />
@@ -141,6 +142,7 @@
     <ClCompile Include="..\..\src\input.cpp" />
     <ClCompile Include="..\..\src\lcd_screen.cpp" />
     <ClCompile Include="..\..\src\m6502.cpp" />
+    <ClCompile Include="..\..\src\goz_debug.cpp" />
     <ClCompile Include="..\..\src\m6502_functors.cpp" />
     <ClCompile Include="..\..\src\m6502_opcodes.cpp" />
     <ClCompile Include="..\..\src\memory.cpp" />
@@ -403,7 +405,7 @@
       <ExceptionHandling>Sync</ExceptionHandling>
       <ObjectFileName>$(IntDir)</ObjectFileName>
       <Optimization>Disabled</Optimization>
-      <PreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX;DEBUG;UNICODE;WIN32;WIN64;EMULATOR_BUILD="$(EmulatorBuild)";%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX;DEBUG;GOZ_DEBUG_HOOK;UNICODE;WIN32;WIN64;EMULATOR_BUILD="$(EmulatorBuild)";%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PreprocessToFile>false</PreprocessToFile>
       <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
       <RuntimeTypeInfo>true</RuntimeTypeInfo>
@@ -443,7 +445,7 @@
       <ExceptionHandling>Sync</ExceptionHandling>
       <ObjectFileName>$(IntDir)</ObjectFileName>
       <Optimization>Disabled</Optimization>
-      <PreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX;DEBUG;UNICODE;WIN32;WIN64;EMULATOR_BUILD="$(EmulatorBuild)";%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX;DEBUG;GOZ_DEBUG_HOOK;UNICODE;WIN32;WIN64;EMULATOR_BUILD="$(EmulatorBuild)";%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PreprocessToFile>false</PreprocessToFile>
       <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
       <RuntimeTypeInfo>true</RuntimeTypeInfo>

@@ -27,6 +27,9 @@
 #include "memory.h"
 #include "bus.h"
 #include "trace_logger.h"
+#if defined(GOZ_DEBUG_HOOK)
+#include "goz_debug.h"
+#endif
 
 INLINE u32 M6502::RunInstruction()
 {
@@ -86,6 +89,15 @@ INLINE u32 M6502::RunInstruction()
             e.cpu.s = m_s.S.GetValue();
             e.cpu.p = m_s.P.GetValue();
             m_trace_logger->TraceLog(e);
+        }
+#endif
+
+#if defined(GOZ_DEBUG_HOOK)
+        /* After insn: pc = instruction that just ran. true => debugger stop. */
+        if (goz_debug_hook(this, m_memory, m_prev_opcode_address))
+        {
+            m_cpu_breakpoint_hit = true;
+            SetBreakpointHitAddress(m_prev_opcode_address);
         }
 #endif
 
