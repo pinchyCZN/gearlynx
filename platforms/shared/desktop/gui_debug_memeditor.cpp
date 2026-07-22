@@ -139,6 +139,9 @@ void MemEditor::Draw(bool ascii, bool preview, bool options, bool cursors)
     if (ImGui::BeginChild("##mem", ImVec2(ImGui::GetContentRegionAvail().x, -footer_height), ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoNav))
     {
         m_draw_list = ImGui::GetWindowDrawList();
+        bool keyboard_nav_active = ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows)
+            && !ImGui::GetIO().WantTextInput
+            && (m_editing_address < 0);
 
         ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0.5, 0));
 
@@ -188,6 +191,9 @@ void MemEditor::Draw(bool ascii, bool preview, bool options, bool cursors)
         {
             m_row_scroll_top = (int)(ImGui::GetScrollY() / character_size.y);
             m_row_scroll_bottom = m_row_scroll_top + (int)(ImGui::GetWindowHeight() / character_size.y);
+
+            if (keyboard_nav_active)
+                HandleKeyboardNavigation(character_size.y);
 
             ImGui::TableSetupColumn("ADDR");
             ImGui::TableSetupColumn("");
@@ -535,6 +541,95 @@ void MemEditor::HandleSelection(int address, int row)
     if (m_editing_address != m_selection_start)
     {
         m_editing_address = -1;
+    }
+}
+
+int MemEditor::ClampSelectionAddress(int address) const
+{
+    if (m_mem_size <= 0)
+        return 0;
+    if (address < 0)
+        return 0;
+    if (address >= m_mem_size)
+        return m_mem_size - 1;
+    return address;
+}
+
+void MemEditor::SetSingleSelection(int address)
+{
+    address = ClampSelectionAddress(address);
+    m_selection_start = address;
+    m_selection_end = address;
+    m_editing_address = -1;
+}
+
+void MemEditor::HandleKeyboardNavigation(float line_height)
+{
+    if (line_height <= 0.0f || m_mem_size <= 0)
+        return;
+
+    int visible_rows = m_row_scroll_bottom - m_row_scroll_top;
+    if (visible_rows < 1)
+        visible_rows = 1;
+
+    // Full page with one-line overlap: previous bottom line becomes the new top (and vice versa).
+    int page_rows = (visible_rows > 1) ? (visible_rows - 1) : 1;
+    bool ctrl = ImGui::GetIO().KeyCtrl;
+
+    if (ImGui::IsKeyPressed(ImGuiKey_PageUp))
+    {
+        ImGui::SetScrollY(ImGui::GetScrollY() - (page_rows * line_height));
+        return;
+    }
+    if (ImGui::IsKeyPressed(ImGuiKey_PageDown))
+    {
+        ImGui::SetScrollY(ImGui::GetScrollY() + (page_rows * line_height));
+        return;
+    }
+
+    if (ctrl)
+    {
+        if (ImGui::IsKeyPressed(ImGuiKey_UpArrow))
+            ImGui::SetScrollY(ImGui::GetScrollY() - line_height);
+        else if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
+            ImGui::SetScrollY(ImGui::GetScrollY() + line_height);
+        return;
+    }
+
+    int sel_lo = (m_selection_start <= m_selection_end) ? m_selection_start : m_selection_end;
+    int sel_hi = (m_selection_end >= m_selection_start) ? m_selection_end : m_selection_start;
+
+    if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow))
+    {
+        SetSingleSelection(sel_lo - 1);
+        return;
+    }
+    if (ImGui::IsKeyPressed(ImGuiKey_RightArrow))
+    {
+        SetSingleSelection(sel_hi + 1);
+        return;
+    }
+
+    if (ImGui::IsKeyPressed(ImGuiKey_UpArrow) || ImGui::IsKeyPressed(ImGuiKey_DownArrow))
+    {
+        bool move_down = ImGui::IsKeyPressed(ImGuiKey_DownArrow);
+        int from_addr = move_down ? sel_hi : sel_lo;
+        int from_row = from_addr / m_options.bytes_per_row;
+        bool was_visible = (from_row >= m_row_scroll_top) && (from_row < m_row_scroll_bottom);
+
+        int new_addr = ClampSelectionAddress(from_addr + (move_down ? m_options.bytes_per_row : -m_options.bytes_per_row));
+        SetSingleSelection(new_addr);
+
+        // Only edge-scroll when the selection was already on-screen. Off-screen
+        // selections move in place and are not brought into view.
+        if (!was_visible)
+            return;
+
+        int new_row = new_addr / m_options.bytes_per_row;
+        if (move_down && new_row >= m_row_scroll_bottom)
+            ImGui::SetScrollY((new_row - visible_rows + 1) * line_height);
+        else if (!move_down && new_row < m_row_scroll_top)
+            ImGui::SetScrollY(new_row * line_height);
     }
 }
 

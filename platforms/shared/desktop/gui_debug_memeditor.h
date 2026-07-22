@@ -113,6 +113,9 @@ private:
     void DrawSelectionAsciiBackground(int address, ImVec2 cellPos, ImVec2 cellSize);
     void DrawSelectionFrame(int x, int y, int address, ImVec2 cellPos, ImVec2 cellSize);
     void HandleSelection(int address, int row);
+    void HandleKeyboardNavigation(float line_height);
+    int ClampSelectionAddress(int address) const;
+    void SetSingleSelection(int address);
     void DrawCursors();
     void DrawOptions();
     void DrawDataPreview(int address);
