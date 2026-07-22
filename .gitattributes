@@ -1,1 +1,70 @@
+# Normalize text files to LF in the repo; checkout uses working-tree EOL
+# (CRLF on Windows when core.autocrlf=true).
+* text=auto
+
+# Explicit text types (optional but keeps tools consistent)
+*.c      text
+*.cc     text
+*.cpp    text
+*.cxx    text
+*.h      text
+*.hpp    text
+*.hh     text
+*.inl    text
+*.java   text
+*.js     text
+*.json   text
+*.md     text
+*.py     text
+*.sh     text eol=lf
+*.bash   text eol=lf
+*.cmake  text
+*.txt    text
+*.xml    text
+*.yml    text
+*.yaml   text
+*.ini    text
+*.rc     text
+*.def    text
+*.sln    text
+*.vcxproj text
+*.filters text
+*.props  text
+*.targets text
+*.gitignore text
+*.gitattributes text
+*.editorconfig text
+
+# Binary — never touch line endings
+*.png    binary
+*.jpg    binary
+*.jpeg   binary
+*.gif    binary
+*.ico    binary
+*.icns   binary
+*.bmp    binary
+*.webp   binary
+*.ttf    binary
+*.otf    binary
+*.woff   binary
+*.woff2  binary
+*.dll    binary
+*.exe    binary
+*.lib    binary
+*.a      binary
+*.o      binary
+*.obj    binary
+*.pdb    binary
+*.zip    binary
+*.7z     binary
+*.gz     binary
+*.tar    binary
+*.pdf    binary
+*.wav    binary
+*.mp3    binary
+*.ogg    binary
+*.lnx    binary
+*.lyx    binary
+
+# Upstream GitHub Actions lockfiles
 .github/workflows/*.lock.yml linguist-generated=true merge=ours
