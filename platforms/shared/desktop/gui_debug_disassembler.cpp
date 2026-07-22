@@ -105,6 +105,7 @@ static void draw_breakpoints(void);
 static void draw_breakpoints_content(void);
 static void prepare_drawable_lines(void);
 static void draw_disassembly(void);
+static void handle_disassembler_keyboard_navigation(void);
 static void draw_context_menu(DisassemblerLine* line);
 static void add_symbol(const char* line);
 static void add_fixed_symbol(u16 address, const char* symbol);
@@ -732,12 +733,123 @@ static void prepare_drawable_lines(void)
     }
 }
 
+static void handle_disassembler_keyboard_navigation(void)
+{
+    if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) || ImGui::GetIO().WantTextInput)
+        return;
+
+    float line_height = ImGui::GetTextLineHeightWithSpacing();
+    if (line_height <= 0.0f || disassembler_lines.empty())
+        return;
+
+    int top_row = (int)(ImGui::GetScrollY() / line_height);
+    int visible_rows = (int)(ImGui::GetWindowHeight() / line_height);
+    if (visible_rows < 1)
+        visible_rows = 1;
+
+    // Full page with one-line overlap: previous bottom line becomes the new top (and vice versa).
+    int page_rows = (visible_rows > 1) ? (visible_rows - 1) : 1;
+
+    if (ImGui::IsKeyPressed(ImGuiKey_PageUp))
+    {
+        ImGui::SetScrollY(ImGui::GetScrollY() - (page_rows * line_height));
+        return;
+    }
+    if (ImGui::IsKeyPressed(ImGuiKey_PageDown))
+    {
+        ImGui::SetScrollY(ImGui::GetScrollY() + (page_rows * line_height));
+        return;
+    }
+
+    bool move_up = ImGui::IsKeyPressed(ImGuiKey_UpArrow);
+    bool move_down = ImGui::IsKeyPressed(ImGuiKey_DownArrow);
+    if (!move_up && !move_down)
+        return;
+
+    int line_count = (int)disassembler_lines.size();
+    int bottom_row = top_row + visible_rows;
+    int current_index = -1;
+
+    if (selected_address >= 0)
+    {
+        for (int i = 0; i < line_count; i++)
+        {
+            if (!disassembler_lines[i].symbol && disassembler_lines[i].address == selected_address)
+            {
+                current_index = i;
+                break;
+            }
+        }
+    }
+
+    if (current_index < 0)
+    {
+        // No selection: seed from the first visible instruction.
+        int search_start = top_row;
+        if (search_start < 0)
+            search_start = 0;
+        if (search_start >= line_count)
+            search_start = line_count - 1;
+
+        for (int i = search_start; i < line_count; i++)
+        {
+            if (!disassembler_lines[i].symbol)
+            {
+                current_index = i;
+                break;
+            }
+        }
+        if (current_index < 0)
+        {
+            for (int i = search_start; i >= 0; i--)
+            {
+                if (!disassembler_lines[i].symbol)
+                {
+                    current_index = i;
+                    break;
+                }
+            }
+        }
+        if (current_index < 0)
+            return;
+
+        selected_address = disassembler_lines[current_index].address;
+        return;
+    }
+
+    int direction = move_down ? 1 : -1;
+    int next_index = -1;
+    for (int i = current_index + direction; i >= 0 && i < line_count; i += direction)
+    {
+        if (!disassembler_lines[i].symbol)
+        {
+            next_index = i;
+            break;
+        }
+    }
+    if (next_index < 0)
+        return;
+
+    bool was_visible = (current_index >= top_row) && (current_index < bottom_row);
+    selected_address = disassembler_lines[next_index].address;
+
+    // Only edge-scroll when the selection was already on-screen. Off-screen
+    // selections move in place and are not brought into view.
+    if (!was_visible)
+        return;
+
+    if (move_down && next_index >= bottom_row)
+        ImGui::SetScrollY((next_index - visible_rows + 1) * line_height);
+    else if (move_up && next_index < top_row)
+        ImGui::SetScrollY(next_index * line_height);
+}
+
 static void draw_disassembly(void)
 {
     ImGui::PushFont(gui_default_font);
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered, mid_gray);
 
-    bool window_visible = ImGui::BeginChild("##dis", ImVec2(ImGui::GetContentRegionAvail().x, 0), true, ImGuiWindowFlags_HorizontalScrollbar);
+    bool window_visible = ImGui::BeginChild("##dis", ImVec2(ImGui::GetContentRegionAvail().x, 0), true, ImGuiWindowFlags_HorizontalScrollbar | ImGuiWindowFlags_NoNav);
 
     if (window_visible)
     {
@@ -767,6 +879,8 @@ static void draw_disassembly(void)
             goto_back_requested = false;
             ImGui::SetScrollY((float)goto_back);
         }
+
+        handle_disassembler_keyboard_navigation();
 
         ImGuiListClipper clipper;
         clipper.Begin((int)disassembler_lines.size(), ImGui::GetTextLineHeightWithSpacing());
