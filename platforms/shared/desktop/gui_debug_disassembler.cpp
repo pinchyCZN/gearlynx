@@ -447,6 +447,41 @@ static void draw_controls(void)
     ImGui::TextColored(emu_is_debug_idle() ? red : green, emu_is_debug_idle() ? "   PAUSED" : "   RUNNING");
 }
 
+static void draw_breakpoint_flag_button(const char* label, const char* tooltip, bool* flag, bool breakpoint_enabled, bool can_disable)
+{
+    bool active = breakpoint_enabled && *flag;
+    ImVec4 color = active ? (ImVec4)orange : (ImVec4)gray;
+
+    ImGui::PushStyleColor(ImGuiCol_Text, color);
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(color.x, color.y, color.z, 0.15f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(color.x, color.y, color.z, 0.35f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(color.x, color.y, color.z, 0.50f));
+
+    if (ImGui::SmallButton(label))
+    {
+        if (*flag)
+        {
+            if (can_disable)
+                *flag = false;
+        }
+        else
+        {
+            *flag = true;
+        }
+    }
+
+    ImGui::PopStyleColor(4);
+
+    if (ImGui::IsItemHovered())
+    {
+        ImGui::BeginTooltip();
+        ImGui::Text("%s", tooltip);
+        if (*flag && !can_disable)
+            ImGui::Text("At least one of R/W/X must remain enabled");
+        ImGui::EndTooltip();
+    }
+}
+
 static void draw_breakpoints_content(void)
 {
     ImGui::Checkbox("Disable All##disable_mem", &emu_debug_disable_breakpoints); ImGui::SameLine();
@@ -541,10 +576,17 @@ static void draw_breakpoints_content(void)
         else
             ImGui::TextColored(brk->enabled ? cyan : gray, "%04X", brk->address1);
 
-        ImGui::SameLine(0, 0); ImGui::TextColored(brk->enabled && brk->read ? orange : gray, " R");
-        ImGui::SameLine(0, 2); ImGui::TextColored(brk->enabled && brk->write ? orange : gray, "W");
+        int flag_count = (brk->read ? 1 : 0) + (brk->write ? 1 : 0) + (brk->execute ? 1 : 0);
+        bool can_disable_flag = (flag_count > 1);
 
-        ImGui::SameLine(0, 2); ImGui::TextColored(brk->enabled && brk->execute ? orange : gray, "X");
+        ImGui::SameLine();
+        ImGui::PushID(30000 + (int)b);
+        draw_breakpoint_flag_button("R", "Toggle read", &brk->read, brk->enabled, can_disable_flag);
+        ImGui::SameLine(0, 2);
+        draw_breakpoint_flag_button("W", "Toggle write", &brk->write, brk->enabled, can_disable_flag);
+        ImGui::SameLine(0, 2);
+        draw_breakpoint_flag_button("X", "Toggle execute", &brk->execute, brk->enabled, can_disable_flag);
+        ImGui::PopID();
 
         GLYNX_Disassembler_Record* record = emu_get_core()->GetMemory()->GetDisassemblerRecord(brk->address1);
 
@@ -1419,6 +1461,20 @@ static void add_breakpoint()
 
     if (emu_get_core()->GetM6502()->AddBreakpoint(new_breakpoint_buffer, read, write, execute))
         new_breakpoint_buffer[0] = 0;
+}
+
+void gui_debug_prepare_breakpoint(u16 address1, u16 address2)
+{
+    if (address1 == address2)
+        snprintf(new_breakpoint_buffer, IM_ARRAYSIZE(new_breakpoint_buffer), "%04X", address1);
+    else
+    {
+        u16 lo = (address1 < address2) ? address1 : address2;
+        u16 hi = (address1 < address2) ? address2 : address1;
+        snprintf(new_breakpoint_buffer, IM_ARRAYSIZE(new_breakpoint_buffer), "%04X-%04X", lo, hi);
+    }
+
+    config_debug.show_breakpoints = true;
 }
 
 static void request_goto_address(u16 address)

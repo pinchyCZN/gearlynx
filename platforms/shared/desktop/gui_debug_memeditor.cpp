@@ -24,6 +24,7 @@
 
 #include "gui_debug_memeditor.h"
 #include "gui_debug_constants.h"
+#include "gui_debug_disassembler.h"
 
 MemEditor::MemEditor()
 {
@@ -885,11 +886,6 @@ void MemEditor::DrawContexMenu(int address, bool cell_hovered, bool options)
             Copy(true);
         }
 
-        if (ImGui::Selectable("Paste"))
-        {
-            Paste();
-        }
-
         if (ImGui::Selectable("Select All"))
         {
             SelectAll();
@@ -897,6 +893,15 @@ void MemEditor::DrawContexMenu(int address, bool cell_hovered, bool options)
 
         if (options)
         {
+            ImGui::Separator();
+
+            if (ImGui::Selectable("Set Breakpoint..."))
+            {
+                int start = (m_selection_start <= m_selection_end) ? m_selection_start : m_selection_end;
+                int end = (m_selection_end >= m_selection_start) ? m_selection_end : m_selection_start;
+                gui_debug_prepare_breakpoint((u16)(start + m_mem_base_addr), (u16)(end + m_mem_base_addr));
+            }
+
             if (ImGui::Selectable("Add Bookmark..."))
             {
                 m_add_bookmark = true;
@@ -906,6 +911,13 @@ void MemEditor::DrawContexMenu(int address, bool cell_hovered, bool options)
             {
                 m_add_watch = true;
             }
+        }
+
+        ImGui::Separator();
+
+        if (ImGui::Selectable("Paste"))
+        {
+            Paste();
         }
 
         PopGuiFont();
