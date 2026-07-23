@@ -200,6 +200,7 @@ enum config_HotkeyIndex
     config_HotkeyIndex_SelectSlot4,
     config_HotkeyIndex_SelectSlot5,
     config_HotkeyIndex_Mute,
+    config_HotkeyIndex_GozGodMode,
     config_HotkeyIndex_COUNT
 };
 
@@ -279,6 +280,7 @@ struct config_Debug
     bool multi_viewport = false;
     bool single_instance = false;
     bool auto_debug_settings = false;
+    bool goz_god_mode = false; /* GOZ RE: patch $2381 CLC when true */
     int mem_editor_bytes_per_row[config_memory_editor_count] = {16, 16, 16, 16, 16, 16, 16, 16, 16};
     int mem_editor_preview_data_type[config_memory_editor_count] = {0, 0, 0, 0, 0, 0, 0, 0, 0};
     int mem_editor_preview_endianess[config_memory_editor_count] = {0, 0, 0, 0, 0, 0, 0, 0, 0};

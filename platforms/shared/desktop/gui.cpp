@@ -29,6 +29,7 @@
 #include "ogl_renderer.h"
 #include "utils.h"
 #include "gearlynx.h"
+#include "goz_debug.h"
 
 #define GUI_IMPORT
 #include "gui.h"
@@ -104,6 +105,8 @@ bool gui_init(void)
     }
 
     gui_default_font = gui_default_fonts[config_debug.font_size];
+
+    goz_godmode_set(config_debug.goz_god_mode);
 
     set_style();
 
@@ -286,6 +289,11 @@ void gui_shortcut(gui_ShortCutEvent event)
         break;
     case gui_ShortcutShowMainMenu:
         config_emulator.always_show_menu = !config_emulator.always_show_menu;
+        break;
+    case gui_ShortcutGozGodMode:
+        config_debug.goz_god_mode = !config_debug.goz_god_mode;
+        goz_godmode_set(config_debug.goz_god_mode);
+        gui_set_status_message(config_debug.goz_god_mode ? "GOZ god mode ON" : "GOZ god mode OFF", 2000);
         break;
     default:
         break;

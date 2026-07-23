@@ -36,6 +36,7 @@
 #include "utils.h"
 #include "gearlynx.h"
 #include "rewind.h"
+#include "goz_debug.h"
 
 static bool open_rom = false;
 static bool open_ram = false;
@@ -560,6 +561,9 @@ static void menu_emulator(void)
             hotkey_configuration_item("Run to Cursor:", &config_hotkeys[config_HotkeyIndex_DebugRunToCursor]);
             hotkey_configuration_item("Toggle Breakpoint:", &config_hotkeys[config_HotkeyIndex_DebugBreakpoint]);
             hotkey_configuration_item("Go Back:", &config_hotkeys[config_HotkeyIndex_DebugGoBack]);
+
+            ImGui::Separator();
+            hotkey_configuration_item("GOZ god mode:", &config_hotkeys[config_HotkeyIndex_GozGodMode]);
 
             gui_popup_modal_hotkey();
 
@@ -1353,6 +1357,21 @@ static void menu_debug(void)
             }
             ImGui::PopItemWidth();
             ImGui::EndMenu();
+        }
+
+        ImGui::Separator();
+
+        if (ImGui::MenuItem("GOZ god mode", config_hotkeys[config_HotkeyIndex_GozGodMode].str, &config_debug.goz_god_mode))
+        {
+            goz_godmode_set(config_debug.goz_god_mode);
+            gui_set_status_message(config_debug.goz_god_mode ? "GOZ god mode ON" : "GOZ god mode OFF", 2000);
+        }
+        if (ImGui::IsItemHovered())
+        {
+            ImGui::BeginTooltip();
+            ImGui::Text("Patch FUN_2349 hit path ($2381 SEC->CLC).");
+            ImGui::Text("Off by default so you can die into the dock.");
+            ImGui::EndTooltip();
         }
 
         ImGui::EndMenu();

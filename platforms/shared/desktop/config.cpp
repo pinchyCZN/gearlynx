@@ -109,6 +109,7 @@ static void set_defaults(void)
     config_hotkeys[config_HotkeyIndex_SelectSlot4] = make_hotkey(SDL_SCANCODE_4, SDL_KMOD_CTRL);
     config_hotkeys[config_HotkeyIndex_SelectSlot5] = make_hotkey(SDL_SCANCODE_5, SDL_KMOD_CTRL);
     config_hotkeys[config_HotkeyIndex_Mute] = make_hotkey(SDL_SCANCODE_U, SDL_KMOD_CTRL);
+    config_hotkeys[config_HotkeyIndex_GozGodMode] = make_hotkey(SDL_SCANCODE_G, SDL_KMOD_NONE);
 
     for (int i = 0; i < 4; i++)
         config_audio.volume[i] = 1.0f;
@@ -275,6 +276,7 @@ void config_read(void)
     config_debug.multi_viewport = read_bool("Debug", "MultiViewport", false);
     config_debug.single_instance = read_bool("Debug", "SingleInstance", false);
     config_debug.auto_debug_settings = read_bool("Debug", "AutoDebugSettings", false);
+    config_debug.goz_god_mode = read_bool("Debug", "GozGodMode", false);
 
     for (int i = 0; i < config_memory_editor_count; i++)
     {
@@ -451,6 +453,7 @@ void config_read(void)
     config_hotkeys[config_HotkeyIndex_SelectSlot4] = read_hotkey("Hotkeys", "SelectSlot4", make_hotkey(SDL_SCANCODE_4, SDL_KMOD_CTRL));
     config_hotkeys[config_HotkeyIndex_SelectSlot5] = read_hotkey("Hotkeys", "SelectSlot5", make_hotkey(SDL_SCANCODE_5, SDL_KMOD_CTRL));
     config_hotkeys[config_HotkeyIndex_Mute] = read_hotkey("Hotkeys", "Mute", make_hotkey(SDL_SCANCODE_U, SDL_KMOD_CTRL));
+    config_hotkeys[config_HotkeyIndex_GozGodMode] = read_hotkey("Hotkeys", "GozGodMode", make_hotkey(SDL_SCANCODE_G, SDL_KMOD_NONE));
 
     sync_shader_preset_parameter_defaults();
 
@@ -528,6 +531,7 @@ void config_write(void)
     write_bool("Debug", "MultiViewport", config_debug.multi_viewport);
     write_bool("Debug", "SingleInstance", config_debug.single_instance);
     write_bool("Debug", "AutoDebugSettings", config_debug.auto_debug_settings);
+    write_bool("Debug", "GozGodMode", config_debug.goz_god_mode);
 
     for (int i = 0; i < config_memory_editor_count; i++)
     {
@@ -666,6 +670,7 @@ void config_write(void)
     write_hotkey("Hotkeys", "SelectSlot4", config_hotkeys[config_HotkeyIndex_SelectSlot4]);
     write_hotkey("Hotkeys", "SelectSlot5", config_hotkeys[config_HotkeyIndex_SelectSlot5]);
     write_hotkey("Hotkeys", "Mute", config_hotkeys[config_HotkeyIndex_Mute]);
+    write_hotkey("Hotkeys", "GozGodMode", config_hotkeys[config_HotkeyIndex_GozGodMode]);
 
     if (config_ini_file->write(config_ini_data, true))
     {
