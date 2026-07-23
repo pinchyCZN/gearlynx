@@ -1,14 +1,10 @@
 /*
- * GOZ debug scratch pad — Phase 2 +5/+6 probe (vel / facing)
- * ==========================================================
+ * GOZ debug scratch pad — Phase 2 +5/+6 probe + godmode patch
+ * ============================================================
  * Erase / rewrite as focus moves. Do NOT touch goz_debug.h.
  *
- * Goal: decide what +5/+6 on type $01 means (velocity? facing? both?).
- * Method: sample when dpad/A/B or +5/+6 / x / y change; log joy + x/y + u56.
- *
+ * Godmode: patch_game() forces CLC at $2381 (FUN_2349 hit path was SEC).
  * Log: B:\goz_debug_log.txt
- *
- * Guest PCs: $0400 boot, $0804 post_pool, $0515 main_loop samples
  */
 
 #include "goz_debug.h"
@@ -27,6 +23,7 @@ static FILE* s_log = NULL;
 static int s_log_cleared = 0;
 static int s_boot_logged = 0;
 static int s_samples = 0;
+static int s_god_logged = 0;
 static u8 s_last_stage = 0xFF;
 static u8 s_last_joy = 0xFF;
 static u16 s_last_x = 0;
@@ -53,20 +50,11 @@ static FILE* goz_log(void)
         return NULL;
 
     fprintf(s_log,
-        "==== GOZ Phase2 +5/+6 probe (vel/facing) ====\n"
-        "Focus: type $01 +5/+6 vs joy and x/y\n"
+        "==== GOZ Phase2 +5/+6 probe + patch_game godmode ====\n"
+        "Godmode: $2381 = $18 (CLC) via patch_game each hook\n"
+        "Passwords: ABENORSTXYZ; $04=BASE $07=STAR $06=ZORT\n"
         "Joy: UP=80 DOWN=40 LEFT=20 RIGHT=10 A=01 B=02\n"
-        "Script:\n"
-        "  1) Savestate just before ship entry; load it for this run.\n"
-        "  2) Idle 1s (no input).\n"
-        "  3) Tap LEFT once, release, wait 0.5s.\n"
-        "  4) Tap RIGHT once, release, wait 0.5s.\n"
-        "  5) Hold LEFT ~1s, release, wait 0.5s.\n"
-        "  6) Hold RIGHT ~1s, release, wait 0.5s.\n"
-        "  7) Same for UP then DOWN (tap, then hold).\n"
-        "  8) Hold LEFT+UP diagonal ~1s, then RIGHT+DOWN ~1s.\n"
-        "  9) While idle facing last dir: tap A twice, then B twice.\n"
-        " 10) Quit emu.\n"
+        "Script (in ship): idle; tap/hold L,R,U,D; diagonals; A/B taps.\n"
         "----\n");
     fflush(s_log);
     return s_log;
@@ -75,6 +63,11 @@ static FILE* goz_log(void)
 static u8 rb(Memory* m, u16 a)
 {
     return m->Read<true>(a);
+}
+
+static void wb(Memory* m, u16 a, u8 v)
+{
+    m->Write<true>(a, v);
 }
 
 static u16 rw(Memory* m, u16 a)
@@ -123,6 +116,12 @@ static void joy_dir_str(u8 joy, char* out, int out_n)
 static s16 sdelta16(u16 cur, u16 prev)
 {
     return (s16)(cur - prev);
+}
+
+/* FUN_2349 hit path was SEC ($38) at $2381; force CLC ($18) so hits miss. */
+static void patch_game(Memory* m)
+{
+    wb(m, 0x2381, 0x18); // god mode
 }
 
 static void log_sample(FILE* f, M6502* cpu, Memory* m, u16 pc, u16 player, u8 joy)
@@ -176,6 +175,8 @@ bool goz_debug_hook(M6502* cpu, Memory* memory, u16 pc)
     if (!cpu || !memory)
         return false;
 
+    patch_game(memory);
+
     FILE* f = NULL;
 
     if (pc == 0x0400 && !s_boot_logged)
@@ -209,6 +210,17 @@ bool goz_debug_hook(M6502* cpu, Memory* memory, u16 pc)
 
     if (pc != 0x0515)
         return false;
+
+    if (!s_god_logged)
+    {
+        f = goz_log();
+        if (f)
+        {
+            s_god_logged = 1;
+            fprintf(f, "[godmode] patch_game $2381=$18 (CLC)\n\n");
+            fflush(f);
+        }
+    }
 
     if (s_samples >= GOZ_MAX_SAMPLES)
         return false;
@@ -245,14 +257,11 @@ bool goz_debug_hook(M6502* cpu, Memory* memory, u16 pc)
     int joy_changed = (joy != s_last_joy);
     int u56_changed = !s_have_last || (u56 != s_last_u56);
     int pos_changed = !s_have_last || (x != s_last_x) || (y != s_last_y);
-
-    /* Always log joy edges (incl. A/B) and +5/+6 changes.
-     * While dpad held, also log position motion so we can correlate. */
     int dpad = (joy & 0xF0) != 0;
+
     if (!joy_changed && !u56_changed && !(dpad && pos_changed))
         return false;
 
-    /* Cap motion spam while holding: every other pos-only sample */
     if (!joy_changed && !u56_changed && dpad && pos_changed)
     {
         static int hold_skip;
