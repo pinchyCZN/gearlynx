@@ -386,7 +386,10 @@ void gui_show_fps(void)
     ImGui::PushFont(gui_default_font);
     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f,1.00f,0.0f,1.0f));
     ImGui::SetCursorPos(ImVec2(5.0f, config_debug.debug ? 25.0f : 5.0f));
-    ImGui::Text("FPS:  %.2f\nTIME: %.2f ms", ImGui::GetIO().Framerate, 1000.0f / ImGui::GetIO().Framerate);
+    ImGui::Text("FPS:  %.2f%s\nTIME: %.2f ms",
+        ImGui::GetIO().Framerate,
+        config_debug.goz_god_mode ? " [G]" : "",
+        1000.0f / ImGui::GetIO().Framerate);
     ImGui::PopStyleColor();
     ImGui::PopFont();
 }
