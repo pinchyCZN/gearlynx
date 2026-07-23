@@ -21,4 +21,7 @@ bool goz_godmode_get(void);
 void goz_godmode_set(bool enabled);
 void goz_godmode_toggle(void);
 
+/* Call after user savestate load so probes re-arm (not runahead). */
+void goz_debug_notify_state_load(void);
+
 #endif /* GOZ_DEBUG_H */

@@ -23,6 +23,7 @@
 #include <atomic>
 #include <string.h>
 #include "gearlynx.h"
+#include "goz_debug.h"
 #include "mikey.h"
 #include "lcd_screen.h"
 #include "sound_queue.h"
@@ -710,6 +711,7 @@ void emu_load_state_slot(int index)
         {
             events_sync_input();
             rewind_reset();
+            goz_debug_notify_state_load();
         }
     }
 }
@@ -728,6 +730,7 @@ void emu_load_state_file(const char* file_path)
         {
             events_sync_input();
             rewind_reset();
+            goz_debug_notify_state_load();
         }
     }
 }
