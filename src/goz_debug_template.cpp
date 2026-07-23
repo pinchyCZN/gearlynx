@@ -35,8 +35,8 @@
  *       // Call only on user savestate load (not runahead) — see emu.cpp.
  *
  * GODMODE
- *   patch_game(): when ON, write $18 (CLC) at $2381 so FUN_2349 AABB
- *   always misses; when OFF, restore $38 (SEC).
+ *   patch_game(): when ON, write $18 (CLC) at $2381; when OFF, write
+ *   $38 (SEC). Always write both — leftover CLC makes menu OFF useless.
  *
  * LOG
  *   Default path B:\goz_debug_log.txt — wipe once per emulator run, then

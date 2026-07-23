@@ -1,12 +1,12 @@
 /*
- * GOZ debug scratch pad — exhaust kill via $11 type change
- * =========================================================
- * FUN_2349 is hostile→player ($2D/$66 vs $01), not flame→enemy.
- * This probe watches type $11 slots: when type byte leaves $11 while
- * near the player, log [kill] (likely exhaust/explosion). Also log
- * far [cull] when they leave the list off-screen.
+ * GOZ debug scratch — exhaust kill vs body
+ * ========================================
+ * Soft bump DONE ($1E/$1F). Find how rear flame kills hostiles.
  *
- * Level + godmode ON. Sit in the sine-chain; solos OK too.
+ * Godmode ON (default in this probe; confirm Debug menu ON).
+ *   1) Level save.
+ *   2) Sit in sine-chain; let enemies die on exhaust.
+ *   3) Stop after several kills.
  *
  * Log: B:\goz_debug_log.txt
  */
@@ -22,35 +22,30 @@
 #define GOZ_POOL_BASE 0x4450
 #define GOZ_POOL_END  0x6200
 #define GOZ_TYPE_PLAYER 0x01
-#define GOZ_TYPE_ENEMY  0x11
-#define GOZ_MAX_LINES 220
-#define GOZ_MAX_TRACK 32
-#define GOZ_NEAR 48 /* |dx| and |dy| threshold vs player for “near” */
+#define GOZ_MAX_LINES 100
+#define GOZ_TRACK 40
 
 static FILE* s_log = NULL;
 static int s_log_cleared = 0;
 static int s_lines = 0;
-static bool s_godmode = false;
+static bool s_godmode = true;
 static u8 s_last_stage = 0xFF;
 static u16 s_player_addr = 0;
+static u16 s_t04 = 0;
 static int s_need_player = 1;
 
-typedef struct {
-    u16 addr;
-    u8 type;
-    u8 alive; /* in pool walk this frame as any type at this addr interest */
-    u16 x, y;
-    u8 was_enemy;
-} Track;
-
-static Track s_tr[GOZ_MAX_TRACK];
-static int s_tr_n = 0;
+static u16 s_prev_a[GOZ_TRACK];
+static u8 s_prev_t[GOZ_TRACK];
+static u16 s_prev_x[GOZ_TRACK], s_prev_y[GOZ_TRACK];
+static int s_prev_n = 0;
+static int s_have_prev = 0;
+static int s_gone_n = 0;
+static int s_chg_n = 0;
 
 static FILE* goz_log(void)
 {
     if (s_log)
         return s_log;
-
     if (!s_log_cleared)
     {
         FILE* wipe = fopen(GOZ_LOG_PATH, "w");
@@ -58,34 +53,23 @@ static FILE* goz_log(void)
             fclose(wipe);
         s_log_cleared = 1;
     }
-
     s_log = fopen(GOZ_LOG_PATH, "a");
     if (!s_log)
         return NULL;
-
     fprintf(s_log,
-        "==== GOZ exhaust kill ($11 type change near player) ====\n"
-        "Godmode ON. Sit still in chain; watch [kill] vs [cull].\n"
+        "==== GOZ exhaust kill vs body ====\n"
+        "Godmode ON. Sit in chain; stop after several exhaust kills.\n"
         "----\n");
     fflush(s_log);
     return s_log;
 }
 
-static u8 rb(Memory* m, u16 a)
-{
-    return m->Read<true>(a);
-}
-
-static void wb(Memory* m, u16 a, u8 v)
-{
-    m->Write<true>(a, v);
-}
-
+static u8 rb(Memory* m, u16 a) { return m->Read<true>(a); }
+static void wb(Memory* m, u16 a, u8 v) { m->Write<true>(a, v); }
 static u16 rw(Memory* m, u16 a)
 {
     return (u16)rb(m, a) | ((u16)rb(m, (u16)(a + 1)) << 8);
 }
-
 static int in_pool(u16 p)
 {
     return (p >= GOZ_POOL_BASE && p < GOZ_POOL_END);
@@ -111,42 +95,34 @@ static u16 find_type(Memory* m, u8 type)
     return 0;
 }
 
-static int is_known_stage(u8 s)
-{
-    return (s == 0x00 || s == 0x04);
-}
+static int is_known_stage(u8 s) { return (s == 0x00 || s == 0x04); }
 
 static void patch_game(Memory* m)
 {
-    wb(m, 0x2381, 0x18);
+    if (s_godmode)
+        wb(m, 0x2381, 0x18);
+    else
+        wb(m, 0x2381, 0x38);
 }
 
-bool goz_godmode_get(void)
-{
-    return s_godmode;
-}
-
-void goz_godmode_set(bool enabled)
-{
-    s_godmode = enabled;
-}
-
-void goz_godmode_toggle(void)
-{
-    goz_godmode_set(!s_godmode);
-}
+bool goz_godmode_get(void) { return s_godmode; }
+void goz_godmode_set(bool enabled) { s_godmode = enabled; }
+void goz_godmode_toggle(void) { s_godmode = !s_godmode; }
 
 void goz_debug_notify_state_load(void)
 {
     s_player_addr = 0;
+    s_t04 = 0;
     s_need_player = 1;
     s_last_stage = 0xFF;
-    s_tr_n = 0;
-    memset(s_tr, 0, sizeof(s_tr));
+    s_prev_n = 0;
+    s_have_prev = 0;
+    s_gone_n = 0;
+    s_chg_n = 0;
     FILE* f = goz_log();
     if (f)
     {
-        fprintf(f, "[state_load]\n\n");
+        fprintf(f, "[state_load] godmode=%d\n\n", s_godmode ? 1 : 0);
         fflush(f);
     }
 }
@@ -158,16 +134,6 @@ static void ensure_player(Memory* m)
     s_player_addr = find_type(m, GOZ_TYPE_PLAYER);
     if (s_player_addr)
         s_need_player = 0;
-}
-
-static int tr_find(u16 addr)
-{
-    for (int i = 0; i < s_tr_n; i++)
-    {
-        if (s_tr[i].addr == addr)
-            return i;
-    }
-    return -1;
 }
 
 static void emit(const char* tag, const char* body)
@@ -182,140 +148,131 @@ static void emit(const char* tag, const char* body)
     s_lines++;
 }
 
-static void scan_pool(Memory* m)
+static void scan(Memory* m)
 {
     if (!s_player_addr)
         return;
+    if (rb(m, (u16)(s_player_addr + 2)) != GOZ_TYPE_PLAYER)
+    {
+        s_player_addr = 0;
+        s_need_player = 1;
+        return;
+    }
+
+    if (!s_t04 || rb(m, (u16)(s_t04 + 2)) != 0x04)
+        s_t04 = find_type(m, 0x04);
 
     u16 px = rw(m, (u16)(s_player_addr + 7));
     u16 py = rw(m, (u16)(s_player_addr + 9));
+    u16 ex = s_t04 ? rw(m, (u16)(s_t04 + 7)) : px;
+    u16 ey = s_t04 ? rw(m, (u16)(s_t04 + 9)) : py;
 
-    u8 seen[GOZ_MAX_TRACK];
-    memset(seen, 0, sizeof(seen));
+    u16 cur_a[GOZ_TRACK];
+    u8 cur_t[GOZ_TRACK];
+    u16 cur_x[GOZ_TRACK], cur_y[GOZ_TRACK];
+    int cur_n = 0;
 
     u16 p = GOZ_POOL_BASE;
-    for (int hops = 0; hops < 80; hops++)
+    for (int hops = 0; hops < 80 && cur_n < GOZ_TRACK; hops++)
     {
         if (!in_pool(p))
             break;
         u8 t = rb(m, (u16)(p + 2));
         if (t == 0xFF)
             break;
-
-        u16 x = rw(m, (u16)(p + 7));
-        u16 y = rw(m, (u16)(p + 9));
-        int dx = (int)(short)(u16)(x - px);
-        int dy = (int)(short)(u16)(y - py);
-        /* Avoid name `near` — Windows headers macro it away. */
-        int is_near = (dx > -GOZ_NEAR && dx < GOZ_NEAR
-            && dy > -GOZ_NEAR && dy < GOZ_NEAR);
-
-        /* Track enemies and anything that was an enemy at this addr */
-        int i = tr_find(p);
-        if (t == GOZ_TYPE_ENEMY || (i >= 0 && s_tr[i].was_enemy))
+        if (t == 0x11 || t == 0x2D || t == 0x0B || t == 0x66 || t == 0x07)
         {
-            if (i < 0 && s_tr_n < GOZ_MAX_TRACK)
+            u16 x = rw(m, (u16)(p + 7));
+            u16 y = rw(m, (u16)(p + 9));
+            int dxp = (int)(short)(u16)(x - px);
+            int dyp = (int)(short)(u16)(y - py);
+            if (dxp > -50 && dxp < 55 && dyp > -40 && dyp < 40)
             {
-                i = s_tr_n++;
-                s_tr[i].addr = p;
-                s_tr[i].type = 0;
-                s_tr[i].was_enemy = 0;
-                char buf[128];
-                snprintf(buf, sizeof(buf),
-                    "enemy@%04X xy=%04X,%04X vs p=%04X,%04X d=%+d,%+d",
-                    (unsigned)p, (unsigned)x, (unsigned)y,
-                    (unsigned)px, (unsigned)py, dx, dy);
-                emit("spawn", buf);
-            }
-            if (i >= 0)
-            {
-                seen[i] = 1;
-                if (t == GOZ_TYPE_ENEMY)
-                    s_tr[i].was_enemy = 1;
-
-                if (s_tr[i].was_enemy && s_tr[i].type == GOZ_TYPE_ENEMY
-                    && t != GOZ_TYPE_ENEMY)
-                {
-                    char buf[160];
-                    snprintf(buf, sizeof(buf),
-                        "enemy@%04X $11->t%02X xy=%04X,%04X vs p=%04X,%04X "
-                        "d=%+d,%+d %s",
-                        (unsigned)p, (unsigned)t,
-                        (unsigned)x, (unsigned)y,
-                        (unsigned)px, (unsigned)py, dx, dy,
-                        is_near ? "NEAR" : "far");
-                    emit("kill", buf);
-                }
-
-                s_tr[i].type = t;
-                s_tr[i].x = x;
-                s_tr[i].y = y;
-                s_tr[i].alive = 1;
+                cur_a[cur_n] = p;
+                cur_t[cur_n] = t;
+                cur_x[cur_n] = x;
+                cur_y[cur_n] = y;
+                cur_n++;
             }
         }
+        u16 n = rw(m, (u16)(p + 3));
+        if (n == p || n == 0)
+            break;
+        p = n;
+    }
 
-        /* Also note non-enemy close to player once (exhaust/shield types) */
-        if (is_near && t != GOZ_TYPE_PLAYER && t != GOZ_TYPE_ENEMY && t != 0
-            && s_lines < GOZ_MAX_LINES)
+    if (!s_have_prev)
+    {
+        char buf[80];
+        snprintf(buf, sizeof(buf),
+            "init pl=%04X,%04X exh@%04X=%04X,%04X",
+            (unsigned)px, (unsigned)py, (unsigned)s_t04,
+            (unsigned)ex, (unsigned)ey);
+        emit("st", buf);
+    }
+    else
+    {
+        for (int i = 0; i < s_prev_n; i++)
         {
-            static u16 s_near_note[16];
-            static u8 s_near_t[16];
-            static int s_near_n = 0;
-            int noted = 0;
-            for (int k = 0; k < s_near_n; k++)
+            int found = -1;
+            for (int j = 0; j < cur_n; j++)
             {
-                if (s_near_note[k] == p && s_near_t[k] == t)
+                if (cur_a[j] == s_prev_a[i])
                 {
-                    noted = 1;
+                    found = j;
                     break;
                 }
             }
-            if (!noted && s_near_n < 16)
+            int dxe = (int)(short)(u16)(s_prev_x[i] - ex);
+            int dye = (int)(short)(u16)(s_prev_y[i] - ey);
+            int dxp = (int)(short)(u16)(s_prev_x[i] - px);
+            int dyp = (int)(short)(u16)(s_prev_y[i] - py);
+            int near_e = (dxe > -20 && dxe < 24 && dye > -18 && dye < 18);
+            int near_p = (dxp > -28 && dxp < 36 && dyp > -22 && dyp < 22);
+
+            if (found < 0)
             {
-                s_near_note[s_near_n] = p;
-                s_near_t[s_near_n] = t;
-                s_near_n++;
-                char buf[128];
+                if ((s_prev_t[i] == 0x11 || s_prev_t[i] == 0x2D) &&
+                    (near_e || near_p) && s_gone_n < 40)
+                {
+                    s_gone_n++;
+                    char buf[120];
+                    snprintf(buf, sizeof(buf),
+                        "GONE t%02X@%04X %s dE=%+d,%+d dP=%+d,%+d",
+                        (unsigned)s_prev_t[i], (unsigned)s_prev_a[i],
+                        near_e ? "exh" : "body",
+                        dxe, dye, dxp, dyp);
+                    emit("gone", buf);
+                }
+            }
+            else if (cur_t[found] != s_prev_t[i] && s_chg_n < 40)
+            {
+                s_chg_n++;
+                dxe = (int)(short)(u16)(cur_x[found] - ex);
+                dye = (int)(short)(u16)(cur_y[found] - ey);
+                char buf[120];
                 snprintf(buf, sizeof(buf),
-                    "obj@%04X t%02X xy=%04X,%04X d=%+d,%+d",
-                    (unsigned)p, (unsigned)t, (unsigned)x, (unsigned)y,
-                    dx, dy);
-                emit("near", buf);
+                    "t%02X->%02X@%04X %s dE=%+d,%+d dP=%+d,%+d",
+                    (unsigned)s_prev_t[i], (unsigned)cur_t[found],
+                    (unsigned)cur_a[found],
+                    near_e ? "exh" : "body",
+                    dxe, dye,
+                    (int)(short)(u16)(cur_x[found] - px),
+                    (int)(short)(u16)(cur_y[found] - py));
+                emit("chg", buf);
             }
         }
-
-        u16 next = rw(m, (u16)(p + 3));
-        if (next == p || next == 0)
-            break;
-        p = next;
     }
 
-    for (int i = 0; i < s_tr_n; i++)
+    s_prev_n = cur_n;
+    for (int i = 0; i < cur_n; i++)
     {
-        if (!s_tr[i].alive || seen[i])
-        {
-            s_tr[i].alive = seen[i];
-            continue;
-        }
-        /* Left the list entirely */
-        if (s_tr[i].was_enemy)
-        {
-            int dx = (int)(short)(u16)(s_tr[i].x - px);
-            int dy = (int)(short)(u16)(s_tr[i].y - py);
-            int is_near = (dx > -GOZ_NEAR && dx < GOZ_NEAR
-                && dy > -GOZ_NEAR && dy < GOZ_NEAR);
-            char buf[160];
-            snprintf(buf, sizeof(buf),
-                "enemy@%04X last t%02X xy=%04X,%04X vs p=%04X,%04X d=%+d,%+d %s",
-                (unsigned)s_tr[i].addr, (unsigned)s_tr[i].type,
-                (unsigned)s_tr[i].x, (unsigned)s_tr[i].y,
-                (unsigned)px, (unsigned)py, dx, dy,
-                is_near ? "NEAR" : "far");
-            emit(is_near ? "killGone" : "cull", buf);
-        }
-        s_tr[i].alive = 0;
-        s_tr[i].was_enemy = 0;
+        s_prev_a[i] = cur_a[i];
+        s_prev_t[i] = cur_t[i];
+        s_prev_x[i] = cur_x[i];
+        s_prev_y[i] = cur_y[i];
     }
+    s_have_prev = 1;
 }
 
 bool goz_debug_hook(M6502* cpu, Memory* memory, u16 pc)
@@ -324,13 +281,11 @@ bool goz_debug_hook(M6502* cpu, Memory* memory, u16 pc)
         return false;
 
     patch_game(memory);
-    s_godmode = true;
 
     if (pc == 0x0804)
     {
         s_player_addr = 0;
         s_need_player = 1;
-        s_tr_n = 0;
         return false;
     }
 
@@ -340,24 +295,38 @@ bool goz_debug_hook(M6502* cpu, Memory* memory, u16 pc)
         FILE* f = goz_log();
         if (f)
         {
-            fprintf(f, "[stage] $2F %02X -> %02X PC=%04X\n\n",
-                (unsigned)s_last_stage, (unsigned)stage, (unsigned)pc);
+            fprintf(f, "[stage] %02X->%02X\n\n",
+                (unsigned)s_last_stage, (unsigned)stage);
             fflush(f);
         }
         s_last_stage = stage;
         s_player_addr = 0;
+        s_t04 = 0;
         s_need_player = 1;
-        s_tr_n = 0;
+        s_have_prev = 0;
+        s_prev_n = 0;
     }
 
     if (s_need_player)
         ensure_player(memory);
 
-    if (stage != 0x04)
-        return false;
+    if (pc == 0x20C4 && s_lines < GOZ_MAX_LINES)
+    {
+        static int s_c = 0;
+        if (s_c < 10)
+        {
+            s_c++;
+            char buf[80];
+            snprintf(buf, sizeof(buf),
+                "JSR $217C from $20C4 $1E=%02X $1F=%02X",
+                (unsigned)rb(memory, 0x001E),
+                (unsigned)rb(memory, 0x001F));
+            emit("hit4", buf);
+        }
+    }
 
-    if (pc == 0x2E21)
-        scan_pool(memory);
+    if (stage == 0x04 && pc == 0x2E21)
+        scan(memory);
 
     return false;
 }
