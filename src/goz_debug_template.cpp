@@ -21,6 +21,9 @@
  *   5. Record findings in goz_pc/goz.c and/or code_overview.txt.
  *   6. Next probe: rewrite scratch again (or recover from this template).
  *
+ * MSVC / Windows pitfall: do not name locals `near` or `far` — windef.h
+ * macros erase them and break compile (C2513 / nonsense '?').
+ *
  * HEADER (goz_debug.h) — do not delete; keep these declarations:
  *   bool goz_debug_hook(M6502* cpu, Memory* memory, u16 pc);
  *       // Called after each guest insn. pc = address of insn that just ran.

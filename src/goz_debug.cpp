@@ -1,14 +1,12 @@
 /*
- * GOZ debug scratch pad — camera ($C8) + playfield clamps
- * ========================================================
- * After move FSM, guest @$2E49.. clamps player and scrolls $C8:
- *   X lo clamped to [$06,$8C] (when $62==0).
- *   Y vs camera: if (Y-$C8) < $2A → $C8 = Y-$2A;
- *                if (Y-$C8) >= $3D → $C8 = Y-$3D.
- *   Other Y caps ~$5D/$A2 seen in same block.
+ * GOZ debug scratch pad — exhaust kill via $11 type change
+ * =========================================================
+ * FUN_2349 is hostile→player ($2D/$66 vs $01), not flame→enemy.
+ * This probe watches type $11 slots: when type byte leaves $11 while
+ * near the player, log [kill] (likely exhaust/explosion). Also log
+ * far [cull] when they leave the list off-screen.
  *
- * Log: clamp STA hits, real $C8 changes, periodic xy+$C8 while moving.
- * Level-start save + godmode. Fly L/R to edges, then U/D across scroll.
+ * Level + godmode ON. Sit in the sine-chain; solos OK too.
  *
  * Log: B:\goz_debug_log.txt
  */
@@ -24,8 +22,10 @@
 #define GOZ_POOL_BASE 0x4450
 #define GOZ_POOL_END  0x6200
 #define GOZ_TYPE_PLAYER 0x01
-#define GOZ_MAX_LINES 180
-#define GOZ_PERIOD 8
+#define GOZ_TYPE_ENEMY  0x11
+#define GOZ_MAX_LINES 220
+#define GOZ_MAX_TRACK 32
+#define GOZ_NEAR 48 /* |dx| and |dy| threshold vs player for “near” */
 
 static FILE* s_log = NULL;
 static int s_log_cleared = 0;
@@ -35,11 +35,16 @@ static u8 s_last_stage = 0xFF;
 static u16 s_player_addr = 0;
 static int s_need_player = 1;
 
-static u16 s_last_c8 = 0xFFFF;
-static u16 s_last_x = 0xFFFF;
-static u16 s_last_y = 0xFFFF;
-static int s_frame_i = 0;
-static u8 s_last_joy = 0;
+typedef struct {
+    u16 addr;
+    u8 type;
+    u8 alive; /* in pool walk this frame as any type at this addr interest */
+    u16 x, y;
+    u8 was_enemy;
+} Track;
+
+static Track s_tr[GOZ_MAX_TRACK];
+static int s_tr_n = 0;
 
 static FILE* goz_log(void)
 {
@@ -59,8 +64,8 @@ static FILE* goz_log(void)
         return NULL;
 
     fprintf(s_log,
-        "==== GOZ camera/clamps ($C8 + X[$06,$8C]) ====\n"
-        "Level: push L/R edges, then U/D to scroll. Note $C8 vs player Y.\n"
+        "==== GOZ exhaust kill ($11 type change near player) ====\n"
+        "Godmode ON. Sit still in chain; watch [kill] vs [cull].\n"
         "----\n");
     fflush(s_log);
     return s_log;
@@ -106,17 +111,6 @@ static u16 find_type(Memory* m, u8 type)
     return 0;
 }
 
-static void joy_dir_str(u8 joy, char* out, int out_n)
-{
-    int n = 0;
-    if (joy & 0x80) n += snprintf(out + n, out_n - n, "U");
-    if (joy & 0x40) n += snprintf(out + n, out_n - n, "D");
-    if (joy & 0x20) n += snprintf(out + n, out_n - n, "L");
-    if (joy & 0x10) n += snprintf(out + n, out_n - n, "R");
-    if (n == 0)
-        snprintf(out, out_n, "-");
-}
-
 static int is_known_stage(u8 s)
 {
     return (s == 0x00 || s == 0x04);
@@ -124,10 +118,7 @@ static int is_known_stage(u8 s)
 
 static void patch_game(Memory* m)
 {
-    if (s_godmode)
-        wb(m, 0x2381, 0x18);
-    else
-        wb(m, 0x2381, 0x38);
+    wb(m, 0x2381, 0x18);
 }
 
 bool goz_godmode_get(void)
@@ -150,10 +141,8 @@ void goz_debug_notify_state_load(void)
     s_player_addr = 0;
     s_need_player = 1;
     s_last_stage = 0xFF;
-    s_last_c8 = 0xFFFF;
-    s_last_x = 0xFFFF;
-    s_last_y = 0xFFFF;
-    s_frame_i = 0;
+    s_tr_n = 0;
+    memset(s_tr, 0, sizeof(s_tr));
     FILE* f = goz_log();
     if (f)
     {
@@ -171,40 +160,162 @@ static void ensure_player(Memory* m)
         s_need_player = 0;
 }
 
-static void emit(Memory* m, u16 pc, const char* tag, const char* extra)
+static int tr_find(u16 addr)
+{
+    for (int i = 0; i < s_tr_n; i++)
+    {
+        if (s_tr[i].addr == addr)
+            return i;
+    }
+    return -1;
+}
+
+static void emit(const char* tag, const char* body)
 {
     if (s_lines >= GOZ_MAX_LINES)
         return;
     FILE* f = goz_log();
     if (!f)
         return;
-
-    u16 x = 0, y = 0;
-    if (s_player_addr)
-    {
-        x = rw(m, (u16)(s_player_addr + 7));
-        y = rw(m, (u16)(s_player_addr + 9));
-    }
-    u16 c8 = rw(m, 0x00C8);
-    u8 joy = rb(m, 0xFCB0);
-    char dirs[16];
-    joy_dir_str(joy, dirs, (int)sizeof(dirs));
-    int y_rel = (int)(short)(u16)(y - c8);
-
-    fprintf(f,
-        "[%s] #%d st=%02X joy=%02X[%s] xy=%04X,%04X $C8=%04X yRel=%+d "
-        "$62=%02X PC=%04X%s%s\n\n",
-        tag, s_lines,
-        (unsigned)rb(m, 0x002F),
-        (unsigned)joy, dirs,
-        (unsigned)x, (unsigned)y,
-        (unsigned)c8, y_rel,
-        (unsigned)rb(m, 0x0062),
-        (unsigned)pc,
-        extra && extra[0] ? " " : "",
-        extra ? extra : "");
+    fprintf(f, "[%s] #%d %s\n\n", tag, s_lines, body);
     fflush(f);
     s_lines++;
+}
+
+static void scan_pool(Memory* m)
+{
+    if (!s_player_addr)
+        return;
+
+    u16 px = rw(m, (u16)(s_player_addr + 7));
+    u16 py = rw(m, (u16)(s_player_addr + 9));
+
+    u8 seen[GOZ_MAX_TRACK];
+    memset(seen, 0, sizeof(seen));
+
+    u16 p = GOZ_POOL_BASE;
+    for (int hops = 0; hops < 80; hops++)
+    {
+        if (!in_pool(p))
+            break;
+        u8 t = rb(m, (u16)(p + 2));
+        if (t == 0xFF)
+            break;
+
+        u16 x = rw(m, (u16)(p + 7));
+        u16 y = rw(m, (u16)(p + 9));
+        int dx = (int)(short)(u16)(x - px);
+        int dy = (int)(short)(u16)(y - py);
+        /* Avoid name `near` — Windows headers macro it away. */
+        int is_near = (dx > -GOZ_NEAR && dx < GOZ_NEAR
+            && dy > -GOZ_NEAR && dy < GOZ_NEAR);
+
+        /* Track enemies and anything that was an enemy at this addr */
+        int i = tr_find(p);
+        if (t == GOZ_TYPE_ENEMY || (i >= 0 && s_tr[i].was_enemy))
+        {
+            if (i < 0 && s_tr_n < GOZ_MAX_TRACK)
+            {
+                i = s_tr_n++;
+                s_tr[i].addr = p;
+                s_tr[i].type = 0;
+                s_tr[i].was_enemy = 0;
+                char buf[128];
+                snprintf(buf, sizeof(buf),
+                    "enemy@%04X xy=%04X,%04X vs p=%04X,%04X d=%+d,%+d",
+                    (unsigned)p, (unsigned)x, (unsigned)y,
+                    (unsigned)px, (unsigned)py, dx, dy);
+                emit("spawn", buf);
+            }
+            if (i >= 0)
+            {
+                seen[i] = 1;
+                if (t == GOZ_TYPE_ENEMY)
+                    s_tr[i].was_enemy = 1;
+
+                if (s_tr[i].was_enemy && s_tr[i].type == GOZ_TYPE_ENEMY
+                    && t != GOZ_TYPE_ENEMY)
+                {
+                    char buf[160];
+                    snprintf(buf, sizeof(buf),
+                        "enemy@%04X $11->t%02X xy=%04X,%04X vs p=%04X,%04X "
+                        "d=%+d,%+d %s",
+                        (unsigned)p, (unsigned)t,
+                        (unsigned)x, (unsigned)y,
+                        (unsigned)px, (unsigned)py, dx, dy,
+                        is_near ? "NEAR" : "far");
+                    emit("kill", buf);
+                }
+
+                s_tr[i].type = t;
+                s_tr[i].x = x;
+                s_tr[i].y = y;
+                s_tr[i].alive = 1;
+            }
+        }
+
+        /* Also note non-enemy close to player once (exhaust/shield types) */
+        if (is_near && t != GOZ_TYPE_PLAYER && t != GOZ_TYPE_ENEMY && t != 0
+            && s_lines < GOZ_MAX_LINES)
+        {
+            static u16 s_near_note[16];
+            static u8 s_near_t[16];
+            static int s_near_n = 0;
+            int noted = 0;
+            for (int k = 0; k < s_near_n; k++)
+            {
+                if (s_near_note[k] == p && s_near_t[k] == t)
+                {
+                    noted = 1;
+                    break;
+                }
+            }
+            if (!noted && s_near_n < 16)
+            {
+                s_near_note[s_near_n] = p;
+                s_near_t[s_near_n] = t;
+                s_near_n++;
+                char buf[128];
+                snprintf(buf, sizeof(buf),
+                    "obj@%04X t%02X xy=%04X,%04X d=%+d,%+d",
+                    (unsigned)p, (unsigned)t, (unsigned)x, (unsigned)y,
+                    dx, dy);
+                emit("near", buf);
+            }
+        }
+
+        u16 next = rw(m, (u16)(p + 3));
+        if (next == p || next == 0)
+            break;
+        p = next;
+    }
+
+    for (int i = 0; i < s_tr_n; i++)
+    {
+        if (!s_tr[i].alive || seen[i])
+        {
+            s_tr[i].alive = seen[i];
+            continue;
+        }
+        /* Left the list entirely */
+        if (s_tr[i].was_enemy)
+        {
+            int dx = (int)(short)(u16)(s_tr[i].x - px);
+            int dy = (int)(short)(u16)(s_tr[i].y - py);
+            int is_near = (dx > -GOZ_NEAR && dx < GOZ_NEAR
+                && dy > -GOZ_NEAR && dy < GOZ_NEAR);
+            char buf[160];
+            snprintf(buf, sizeof(buf),
+                "enemy@%04X last t%02X xy=%04X,%04X vs p=%04X,%04X d=%+d,%+d %s",
+                (unsigned)s_tr[i].addr, (unsigned)s_tr[i].type,
+                (unsigned)s_tr[i].x, (unsigned)s_tr[i].y,
+                (unsigned)px, (unsigned)py, dx, dy,
+                is_near ? "NEAR" : "far");
+            emit(is_near ? "killGone" : "cull", buf);
+        }
+        s_tr[i].alive = 0;
+        s_tr[i].was_enemy = 0;
+    }
 }
 
 bool goz_debug_hook(M6502* cpu, Memory* memory, u16 pc)
@@ -213,11 +324,13 @@ bool goz_debug_hook(M6502* cpu, Memory* memory, u16 pc)
         return false;
 
     patch_game(memory);
+    s_godmode = true;
 
     if (pc == 0x0804)
     {
         s_player_addr = 0;
         s_need_player = 1;
+        s_tr_n = 0;
         return false;
     }
 
@@ -234,6 +347,7 @@ bool goz_debug_hook(M6502* cpu, Memory* memory, u16 pc)
         s_last_stage = stage;
         s_player_addr = 0;
         s_need_player = 1;
+        s_tr_n = 0;
     }
 
     if (s_need_player)
@@ -242,66 +356,8 @@ bool goz_debug_hook(M6502* cpu, Memory* memory, u16 pc)
     if (stage != 0x04)
         return false;
 
-    /* X max clamp STA #$8C @$2E5D */
-    if (pc == 0x2E5D)
-    {
-        emit(memory, pc, "clampXhi", "→$8C");
-        return false;
-    }
-    /* X min clamp STA #$06 @$2E67 */
-    if (pc == 0x2E67)
-    {
-        emit(memory, pc, "clampXlo", "→$06");
-        return false;
-    }
-
-    /* $C8 camera follow / force writes (pc = insn that just ran) */
-    if (pc == 0x2E8C || pc == 0x2EA9 || pc == 0x2EC8
-        || pc == 0x2EDB || pc == 0x2EE9)
-    {
-        u16 c8 = rw(memory, 0x00C8);
-        if (c8 != s_last_c8)
-        {
-            char extra[48];
-            snprintf(extra, sizeof(extra), "%04X→%04X",
-                (unsigned)s_last_c8, (unsigned)c8);
-            emit(memory, pc, "cam", extra);
-            s_last_c8 = c8;
-        }
-        return false;
-    }
-
-    /* Once per tilt-frame end: periodic snapshot if moved / $C8 changed */
     if (pc == 0x2E21)
-    {
-        s_frame_i++;
-        s_last_joy = rb(memory, 0xFCB0);
-        if (!s_player_addr)
-            return false;
-
-        u16 x = rw(memory, (u16)(s_player_addr + 7));
-        u16 y = rw(memory, (u16)(s_player_addr + 9));
-        u16 c8 = rw(memory, 0x00C8);
-        int moved = (x != s_last_x) || (y != s_last_y) || (c8 != s_last_c8);
-        int held = (s_last_joy & 0xF0) != 0;
-        if (moved && held && (s_frame_i % GOZ_PERIOD) == 0)
-        {
-            emit(memory, pc, "pos", "");
-            s_last_x = x;
-            s_last_y = y;
-            s_last_c8 = c8;
-        }
-        else if (c8 != s_last_c8)
-        {
-            emit(memory, pc, "cam", "");
-            s_last_c8 = c8;
-        }
-        else
-        {
-            s_last_x = x;
-            s_last_y = y;
-        }
-    }
+        scan_pool(memory);
 
     return false;
 }
