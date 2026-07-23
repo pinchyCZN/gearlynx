@@ -70,6 +70,7 @@ public:
     void Copy(bool as_decimal = false);
     void Paste();
     void JumpToAddress(int address);
+    void JumpToAddressCentered(int address);
     void FindNextValue(int value);
     void SelectAll();
     void ClearSelection();
@@ -153,6 +154,7 @@ private:
     int m_editing_address;
     bool m_set_keyboard_here;
     int m_jump_to_address;
+    int m_jump_to_center_address;
     int m_scroll_to_address;
     uint8_t* m_mem_data;
     int m_mem_size;

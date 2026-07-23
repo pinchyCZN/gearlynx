@@ -210,6 +210,16 @@ void gui_debug_memory_goto(int editor, int address)
     mem_edit[mem_edit_select].JumpToAddress(address);
 }
 
+void gui_debug_memory_show_address(int editor, int address)
+{
+    if (editor < 0 || editor >= MEMORY_EDITOR_MAX)
+        return;
+
+    config_debug.show_memory = true;
+    mem_edit_select = editor;
+    mem_edit[editor].JumpToAddressCentered(address);
+}
+
 void gui_debug_memory_save_dump(const char* file_path, bool binary)
 {
     if (binary)

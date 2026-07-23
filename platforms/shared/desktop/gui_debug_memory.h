@@ -57,6 +57,7 @@ EXTERN void gui_debug_memory_copy(void);
 EXTERN void gui_debug_memory_paste(void);
 EXTERN void gui_debug_memory_select_all(void);
 EXTERN void gui_debug_memory_goto(int editor, int address);
+EXTERN void gui_debug_memory_show_address(int editor, int address);
 EXTERN void gui_debug_memory_save_dump(const char* file_path, bool binary);
 EXTERN void gui_debug_memory_load_dump(const char* file_path);
 EXTERN bool gui_debug_memory_select_range(int editor, int start_address, int end_address);

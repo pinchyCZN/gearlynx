@@ -37,6 +37,7 @@ MemEditor::MemEditor()
     m_editing_address = -1;
     m_set_keyboard_here = false;
     m_jump_to_address = -1;
+    m_jump_to_center_address = -1;
     m_scroll_to_address = -1;
     InitPointer(m_mem_data);
     m_mem_size = 0;
@@ -403,6 +404,24 @@ void MemEditor::Draw(bool ascii, bool preview, bool options, bool cursors)
                 ImGui::SetScrollY((m_jump_to_address / m_options.bytes_per_row) * character_size.y);
                 m_selection_start = m_selection_end = m_jump_to_address;
                 m_jump_to_address = -1;
+            }
+
+            if (m_jump_to_center_address >= 0 && m_jump_to_center_address < m_mem_size)
+            {
+                int target_row = m_jump_to_center_address / m_options.bytes_per_row;
+                int visible_rows = (int)(ImGui::GetWindowHeight() / character_size.y);
+                int scroll_row = target_row - (visible_rows / 2);
+                if (scroll_row < 0)
+                    scroll_row = 0;
+
+                float scroll_y = scroll_row * character_size.y;
+                float max_scroll_y = ImGui::GetScrollMaxY();
+                if (scroll_y > max_scroll_y)
+                    scroll_y = max_scroll_y;
+
+                ImGui::SetScrollY(scroll_y);
+                m_selection_start = m_selection_end = m_jump_to_center_address;
+                m_jump_to_center_address = -1;
             }
 
             if (m_scroll_to_address >= 0 && m_scroll_to_address < m_mem_size)
@@ -900,6 +919,12 @@ void MemEditor::DrawContexMenu(int address, bool cell_hovered, bool options)
                 int start = (m_selection_start <= m_selection_end) ? m_selection_start : m_selection_end;
                 int end = (m_selection_end >= m_selection_start) ? m_selection_end : m_selection_start;
                 gui_debug_prepare_breakpoint((u16)(start + m_mem_base_addr), (u16)(end + m_mem_base_addr));
+            }
+
+            if (ImGui::Selectable("Show in Disasm"))
+            {
+                int start = (m_selection_start <= m_selection_end) ? m_selection_start : m_selection_end;
+                gui_debug_show_in_disassembler((u16)(start + m_mem_base_addr));
             }
 
             if (ImGui::Selectable("Add Bookmark..."))
@@ -1834,7 +1859,19 @@ void MemEditor::Paste()
 void MemEditor::JumpToAddress(int address)
 {
     if (address >= m_mem_base_addr && address < (m_mem_base_addr + m_mem_size))
+    {
         m_jump_to_address = address - m_mem_base_addr;
+        m_jump_to_center_address = -1;
+    }
+}
+
+void MemEditor::JumpToAddressCentered(int address)
+{
+    if (address >= m_mem_base_addr && address < (m_mem_base_addr + m_mem_size))
+    {
+        m_jump_to_center_address = address - m_mem_base_addr;
+        m_jump_to_address = -1;
+    }
 }
 
 void MemEditor::FindNextValue(int value)

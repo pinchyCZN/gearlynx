@@ -64,6 +64,7 @@ EXTERN void gui_debug_save_disassembler(const char* file_path, bool full);
 EXTERN void gui_debug_window_call_stack(void);
 EXTERN void gui_debug_window_breakpoints(void);
 EXTERN void gui_debug_prepare_breakpoint(u16 address1, u16 address2);
+EXTERN void gui_debug_show_in_disassembler(u16 address);
 EXTERN void gui_debug_window_symbols(void);
 
 #undef GUI_DEBUG_DISASSEMBLER_IMPORT

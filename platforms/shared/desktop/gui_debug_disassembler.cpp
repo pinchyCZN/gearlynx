@@ -1070,6 +1070,11 @@ static void draw_context_menu(DisassemblerLine* line)
             gui_debug_runtocursor();
         }
 
+        if (ImGui::Selectable("Show in Memory"))
+        {
+            gui_debug_memory_show_address(MEMORY_EDITOR_RAM, line->address);
+        }
+
         if (ImGui::Selectable("Add Bookmark..."))
         {
             gui_debug_add_bookmark();
@@ -1475,6 +1480,49 @@ void gui_debug_prepare_breakpoint(u16 address1, u16 address2)
     }
 
     config_debug.show_breakpoints = true;
+}
+
+static bool is_disassembler_code_record(GLYNX_Disassembler_Record* record)
+{
+    return IsValidPointer(record) && (record->size > 0) && (record->name[0] != 0);
+}
+
+void gui_debug_show_in_disassembler(u16 address)
+{
+    GearlynxCore* core = emu_get_core();
+    Memory* memory = core->GetMemory();
+    M6502* cpu = core->GetM6502();
+
+    GLYNX_Disassembler_Record* target_record = memory->GetDisassemblerRecord(address);
+    if (!is_disassembler_code_record(target_record))
+    {
+        const int scan_back = 64;
+        const int scan_forward = 32;
+        int window_start = (int)address - scan_back;
+        if (window_start < 0)
+            window_start = 0;
+
+        int window_end = (int)address + scan_forward;
+        if (window_end > 0xFFFF)
+            window_end = 0xFFFF;
+
+        u16 discover_start = (u16)window_start;
+
+        for (int a = (int)address - 1; a >= window_start; a--)
+        {
+            GLYNX_Disassembler_Record* record = memory->GetDisassemblerRecord((u16)a);
+            if (is_disassembler_code_record(record))
+            {
+                discover_start = (u16)a;
+                break;
+            }
+        }
+
+        cpu->DisassembleRange(discover_start, (u16)window_end);
+    }
+
+    config_debug.show_disassembler = true;
+    request_goto_address(address);
 }
 
 static void request_goto_address(u16 address)

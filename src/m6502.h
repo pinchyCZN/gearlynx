@@ -100,6 +100,7 @@ public:
     void DisassembleNextOPCode();
     void DisassembleAhead(int count);
     void DisassembleAhead(u16 start_address, int count, int depth);
+    void DisassembleRange(u16 start_address, u16 end_address);
     void SetResetValue(int value);
     void EnableBreakpoints(bool enable, u8 irqs);
     void SetDebugBRK(bool enable, u8 value, bool trigger_irq);

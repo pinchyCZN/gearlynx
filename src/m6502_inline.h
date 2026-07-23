@@ -953,4 +953,61 @@ inline void M6502::DisassembleAhead(u16 start_address, int count, int depth)
 #endif
 }
 
+INLINE void M6502::DisassembleRange(u16 start_address, u16 end_address)
+{
+#if !defined(GLYNX_DISABLE_DISASSEMBLER)
+    if (start_address > end_address)
+        return;
+
+    u16 address = start_address;
+    int disassembled = 0;
+
+    while (address <= end_address && address < 0xFFFF && disassembled < 256)
+    {
+        GLYNX_Disassembler_Record* record = m_memory->GetOrCreateDisassemblerRecord(address);
+
+        if (!IsValidPointer(record))
+            break;
+
+        u8 opcode = m_memory->Read<true>(address);
+        u8 opcode_size = m_opcode_sizes[opcode];
+
+        if (opcode_size < 1)
+            opcode_size = 1;
+
+        if ((u32)address + opcode_size > 0xFFFF)
+            break;
+
+        bool changed = (record->opcodes[0] != opcode);
+        record->opcodes[0] = opcode;
+
+        for (int i = 1; i < opcode_size; i++)
+        {
+            u8 mem_byte = m_memory->Read<true>(address + i);
+            if (record->opcodes[i] != mem_byte)
+            {
+                changed = true;
+                record->opcodes[i] = mem_byte;
+            }
+        }
+
+        if (changed || record->size == 0)
+        {
+            InvalidateOverlappingRecords(address, opcode_size);
+
+            int saved_irq = m_s.debug_next_irq;
+            m_s.debug_next_irq = 0;
+            PopulateDisassemblerRecord(record, opcode, address);
+            m_s.debug_next_irq = saved_irq;
+        }
+
+        address = (u16)(address + opcode_size);
+        disassembled++;
+    }
+#else
+    UNUSED(start_address);
+    UNUSED(end_address);
+#endif
+}
+
 #endif /* M6502_INLINE_H */
