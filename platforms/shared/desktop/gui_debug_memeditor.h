@@ -136,6 +136,7 @@ private:
     bool NormalizeSelectionAddress(int address, int* offset);
     bool CanWatchRangeFit(int address, int size);
     bool CanSearchAddressFit(int address);
+    void RefreshDisassemblyForSelection(int start_offset, int end_offset);
     uint32_t ReadWatchValue(const Watch& watch);
     void WriteWatchValue(const Watch& watch, uint32_t value);
     int WatchSizeBytes(int size);

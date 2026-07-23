@@ -25,6 +25,7 @@
 #include "gui_debug_memeditor.h"
 #include "gui_debug_constants.h"
 #include "gui_debug_disassembler.h"
+#include "emu.h"
 
 MemEditor::MemEditor()
 {
@@ -289,6 +290,8 @@ void MemEditor::Draw(bool ascii, bool preview, bool options, bool cursors)
                                         uint16_t* mem_data_16 = (uint16_t*)m_mem_data;
                                         mem_data_16[byte_address] = value;
                                     }
+
+                                    RefreshDisassemblyForSelection(byte_address, byte_address);
 
                                     if (byte_address < (m_mem_size - 1))
                                     {
@@ -1850,6 +1853,10 @@ void MemEditor::Paste()
             m_mem_data[i] = data[i - start];
         }
 
+        int paste_start = start / m_mem_word;
+        int paste_end = (end - 1) / m_mem_word;
+        RefreshDisassemblyForSelection(paste_start, paste_end);
+
         delete[] data;
     }
 
@@ -1941,6 +1948,8 @@ void MemEditor::SetValueToSelection(int value)
     {
         m_mem_data[i] = value & mask;
     }
+
+    RefreshDisassemblyForSelection(selection_start, selection_end);
 }
 
 void MemEditor::SaveToTextFile(const char* file_path)
@@ -2387,6 +2396,48 @@ void MemEditor::WriteWatchValue(const Watch& watch, uint32_t value)
     {
         m_mem_data[byte_offset + i] = (uint8_t)((value >> (i * 8)) & 0xFF);
     }
+
+    int cell_offset = watch.address - m_mem_base_addr;
+    int cell_end = cell_offset + ((bytes + m_mem_word - 1) / m_mem_word) - 1;
+    RefreshDisassemblyForSelection(cell_offset, cell_end);
+}
+
+void MemEditor::RefreshDisassemblyForSelection(int start_offset, int end_offset)
+{
+    if (!IsValidPointer(m_mem_data) || m_mem_size <= 0)
+        return;
+
+    // Only CPU-mapped editors (RAM / ZP / STACK / BIOS) participate in disasm records.
+    if (m_mem_base_addr < 0 || (m_mem_base_addr + m_mem_size) > 0x10000)
+        return;
+
+    if (start_offset > end_offset)
+        std::swap(start_offset, end_offset);
+
+    if (start_offset < 0)
+        start_offset = 0;
+    if (end_offset >= m_mem_size)
+        end_offset = m_mem_size - 1;
+    if (start_offset > end_offset)
+        return;
+
+    int byte_count = (end_offset - start_offset + 1) * m_mem_word;
+    if (byte_count > 256)
+        return;
+
+    int range_start = m_mem_base_addr + start_offset - 64;
+    if (range_start < 0)
+        range_start = 0;
+
+    int range_end = m_mem_base_addr + end_offset + 32;
+    if (range_end > 0xFFFF)
+        range_end = 0xFFFF;
+
+    GearlynxCore* core = emu_get_core();
+    if (!IsValidPointer(core))
+        return;
+
+    core->GetM6502()->DisassembleRange((u16)range_start, (u16)range_end);
 }
 
 int MemEditor::WatchSizeBytes(int size)
