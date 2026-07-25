@@ -61,7 +61,8 @@ enum gui_ShortCutEvent
     gui_ShortcutDebugPaste,
     gui_ShortcutDebugSelectAll,
     gui_ShortcutShowMainMenu,
-    gui_ShortcutGozGodMode
+    gui_ShortcutGozGodMode,
+    gui_ShortcutSpriteBoundingBoxLabels
 };
 
 struct gui_HotkeyMapping
@@ -71,7 +72,7 @@ struct gui_HotkeyMapping
     bool allow_repeat;
 };
 
-#define GUI_HOTKEY_MAP_COUNT 26
+#define GUI_HOTKEY_MAP_COUNT 27
 
 const gui_HotkeyMapping gui_hotkey_map[GUI_HOTKEY_MAP_COUNT] = {
     {gui_ShortcutOpenROM, config_HotkeyIndex_OpenROM, false},
@@ -100,6 +101,7 @@ const gui_HotkeyMapping gui_hotkey_map[GUI_HOTKEY_MAP_COUNT] = {
     {gui_ShortcutDebugBreakpoint, config_HotkeyIndex_DebugBreakpoint, false},
     {gui_ShortcutDebugGoBack, config_HotkeyIndex_DebugGoBack, false},
     {gui_ShortcutGozGodMode, config_HotkeyIndex_GozGodMode, false},
+    {gui_ShortcutSpriteBoundingBoxLabels, config_HotkeyIndex_SpriteBoundingBoxLabels, false},
 };
 
 EXTERN bool gui_in_use;

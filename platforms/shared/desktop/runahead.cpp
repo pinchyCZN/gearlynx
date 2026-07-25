@@ -20,6 +20,7 @@
 #include "emu.h"
 #include "config.h"
 #include "gearlynx.h"
+#include "suzy.h"
 
 #define RUNAHEAD_IMPORT
 #include "runahead.h"
@@ -74,6 +75,15 @@ void runahead_run(int frames, u8* frame_buffer, s16* sample_buffer, int* sample_
         return;
     }
 
+    /*
+     * Speculative frames also run Begin/EndSpriteBoundingBoxFrame. The bbox
+     * display list is not in SaveState, so pause capture instead of disabling
+     * the mode (disable would clear the authoritative overlay).
+     */
+#if !defined(GLYNX_DISABLE_DISASSEMBLER)
+    core->GetSuzy()->SetSpriteBoundingBoxCapturePaused(true);
+#endif
+
     // Run the speculative frames with the same input, discarding their audio
     // and keeping only the last rendered frame.
     for (int i = 0; i < frames; i++)
@@ -81,6 +91,10 @@ void runahead_run(int frames, u8* frame_buffer, s16* sample_buffer, int* sample_
         int discarded_samples = 0;
         core->RunToVBlank(frame_buffer, runahead_audio, &discarded_samples);
     }
+
+#if !defined(GLYNX_DISABLE_DISASSEMBLER)
+    core->GetSuzy()->SetSpriteBoundingBoxCapturePaused(false);
+#endif
 
     // Roll back to the authoritative frame. If restoring ever fails, the
     // authoritative state is unrecoverable, so keep the (valid) speculative

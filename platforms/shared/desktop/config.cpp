@@ -110,6 +110,7 @@ static void set_defaults(void)
     config_hotkeys[config_HotkeyIndex_SelectSlot5] = make_hotkey(SDL_SCANCODE_5, SDL_KMOD_CTRL);
     config_hotkeys[config_HotkeyIndex_Mute] = make_hotkey(SDL_SCANCODE_U, SDL_KMOD_CTRL);
     config_hotkeys[config_HotkeyIndex_GozGodMode] = make_hotkey(SDL_SCANCODE_G, SDL_KMOD_NONE);
+    config_hotkeys[config_HotkeyIndex_SpriteBoundingBoxLabels] = make_hotkey(SDL_SCANCODE_L, SDL_KMOD_NONE);
 
     for (int i = 0; i < 4; i++)
         config_audio.volume[i] = 1.0f;
@@ -229,6 +230,7 @@ void config_read(void)
     config_debug.sprite_bounding_box_color = CLAMP(config_debug.sprite_bounding_box_color, 0, 7);
     config_debug.sprite_bounding_box_decay = read_int("Debug", "SpriteBoundingBoxDecay", 0);
     config_debug.sprite_bounding_box_decay = CLAMP(config_debug.sprite_bounding_box_decay, 0, 10);
+    config_debug.sprite_bounding_box_labels = read_bool("Debug", "SpriteBoundingBoxLabels", false);
     config_debug.scb_viewer_address = read_int("Debug", "SCBViewerAddress", 0x0000);
     config_debug.scb_viewer_auto = read_bool("Debug", "SCBViewerAuto", true);
     config_debug.scb_viewer_mode = read_int("Debug", "SCBViewerMode", 1);
@@ -454,6 +456,7 @@ void config_read(void)
     config_hotkeys[config_HotkeyIndex_SelectSlot5] = read_hotkey("Hotkeys", "SelectSlot5", make_hotkey(SDL_SCANCODE_5, SDL_KMOD_CTRL));
     config_hotkeys[config_HotkeyIndex_Mute] = read_hotkey("Hotkeys", "Mute", make_hotkey(SDL_SCANCODE_U, SDL_KMOD_CTRL));
     config_hotkeys[config_HotkeyIndex_GozGodMode] = read_hotkey("Hotkeys", "GozGodMode", make_hotkey(SDL_SCANCODE_G, SDL_KMOD_NONE));
+    config_hotkeys[config_HotkeyIndex_SpriteBoundingBoxLabels] = read_hotkey("Hotkeys", "SpriteBoundingBoxLabels", make_hotkey(SDL_SCANCODE_L, SDL_KMOD_NONE));
 
     sync_shader_preset_parameter_defaults();
 
@@ -487,6 +490,7 @@ void config_write(void)
     write_int("Debug", "SpriteBoundingBoxMode", config_debug.sprite_bounding_box_mode);
     write_int("Debug", "SpriteBoundingBoxColor", config_debug.sprite_bounding_box_color);
     write_int("Debug", "SpriteBoundingBoxDecay", config_debug.sprite_bounding_box_decay);
+    write_bool("Debug", "SpriteBoundingBoxLabels", config_debug.sprite_bounding_box_labels);
     write_int("Debug", "SCBViewerAddress", config_debug.scb_viewer_address);
     write_bool("Debug", "SCBViewerAuto", config_debug.scb_viewer_auto);
     write_int("Debug", "SCBViewerMode", config_debug.scb_viewer_mode);
@@ -671,6 +675,7 @@ void config_write(void)
     write_hotkey("Hotkeys", "SelectSlot5", config_hotkeys[config_HotkeyIndex_SelectSlot5]);
     write_hotkey("Hotkeys", "Mute", config_hotkeys[config_HotkeyIndex_Mute]);
     write_hotkey("Hotkeys", "GozGodMode", config_hotkeys[config_HotkeyIndex_GozGodMode]);
+    write_hotkey("Hotkeys", "SpriteBoundingBoxLabels", config_hotkeys[config_HotkeyIndex_SpriteBoundingBoxLabels]);
 
     if (config_ini_file->write(config_ini_data, true))
     {

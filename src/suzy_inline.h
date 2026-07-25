@@ -649,6 +649,9 @@ INLINE void Suzy::SetSCBAccumulationEnabled(bool enabled)
 #if !defined(GLYNX_DISABLE_DISASSEMBLER)
 INLINE void Suzy::BeginSpriteBoundingBoxFrame()
 {
+    if (m_sprite_bounding_box_capture_paused)
+        return;
+
     m_sprite_bounding_box_list.clear();
 
     if (m_sprite_bounding_box_mode == GLYNX_SPRITE_BOUNDING_BOX_DISABLED)
@@ -657,10 +660,54 @@ INLINE void Suzy::BeginSpriteBoundingBoxFrame()
 
 INLINE void Suzy::EndSpriteBoundingBoxFrame()
 {
+    if (m_sprite_bounding_box_capture_paused)
+    {
+        m_sprite_bounding_box_list.clear();
+        return;
+    }
+
     if (m_sprite_bounding_box_mode == GLYNX_SPRITE_BOUNDING_BOX_DISABLED)
     {
         m_sprite_bounding_box_list.clear();
         m_sprite_bounding_box_list_display.clear();
+        return;
+    }
+
+    /*
+     * Games (GOZ included) often skip SPRGO or paint no on-screen pixels on
+     * some video frames. With decay==0 the old logic wiped the display list
+     * on those empty frames, so overlays flickered 1-2 frames off. Hold the
+     * last non-empty blit until a new one arrives.
+     */
+    if (m_sprite_bounding_box_list.empty())
+    {
+        if (m_sprite_bounding_box_decay == 0)
+            return;
+
+        size_t write_index = 0;
+        for (size_t i = 0; i < m_sprite_bounding_box_list_display.size(); i++)
+        {
+            GLYNX_Sprite_Bounding_Box box = m_sprite_bounding_box_list_display[i];
+            if (box.frames_left == 0)
+                continue;
+
+            box.frames_left--;
+            m_sprite_bounding_box_list_display[write_index++] = box;
+        }
+        m_sprite_bounding_box_list_display.resize(write_index);
+        return;
+    }
+
+    if (m_sprite_bounding_box_decay == 0)
+    {
+        m_sprite_bounding_box_list_display.clear();
+        for (size_t i = 0; i < m_sprite_bounding_box_list.size(); i++)
+        {
+            GLYNX_Sprite_Bounding_Box box = m_sprite_bounding_box_list[i];
+            box.frames_left = 0;
+            m_sprite_bounding_box_list_display.push_back(box);
+        }
+        m_sprite_bounding_box_list.clear();
         return;
     }
 
@@ -1738,12 +1785,16 @@ INLINE void Suzy::BeginSpriteBoundingBox()
 {
     m_sprite_bounding_box_active = false;
 
+    if (m_sprite_bounding_box_capture_paused)
+        return;
+
     if (unlikely(m_sprite_bounding_box_mode != GLYNX_SPRITE_BOUNDING_BOX_DISABLED))
     {
         m_sprite_bounding_box_active = 
                 (m_sprite_bounding_box_mode == GLYNX_SPRITE_BOUNDING_BOX_ALL) || 
                 ((m_sprite_bounding_box_mode == GLYNX_SPRITE_BOUNDING_BOX_SPRCOLL_BIT_7) && IS_SET_BIT(m_state.SPRCOLL, 7));
         m_sprite_bounding_box_valid = false;
+        m_sprite_bounding_box_sprcoll = m_state.SPRCOLL;
         m_sprite_bounding_box_min_x = 0x7FFFFFFF;
         m_sprite_bounding_box_min_y = 0x7FFFFFFF;
         m_sprite_bounding_box_max_x = -0x7FFFFFFF;
@@ -1761,6 +1812,7 @@ INLINE void Suzy::AddSpriteBoundingBox()
     box.y0 = m_sprite_bounding_box_min_y;
     box.x1 = m_sprite_bounding_box_max_x;
     box.y1 = m_sprite_bounding_box_max_y;
+    box.sprcoll = m_sprite_bounding_box_sprcoll;
     m_sprite_bounding_box_list.push_back(box);
 }
 #endif

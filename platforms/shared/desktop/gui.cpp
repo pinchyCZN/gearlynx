@@ -295,6 +295,18 @@ void gui_shortcut(gui_ShortCutEvent event)
         goz_godmode_set(config_debug.goz_god_mode);
         gui_set_status_message(config_debug.goz_god_mode ? "GOZ god mode ON" : "GOZ god mode OFF", 2000);
         break;
+    case gui_ShortcutSpriteBoundingBoxLabels:
+        config_debug.sprite_bounding_box_labels = !config_debug.sprite_bounding_box_labels;
+        if (config_debug.sprite_bounding_box_labels &&
+            config_debug.sprite_bounding_box_mode == GLYNX_SPRITE_BOUNDING_BOX_DISABLED)
+        {
+            config_debug.sprite_bounding_box_mode = GLYNX_SPRITE_BOUNDING_BOX_ALL;
+            emu_set_sprite_bounding_box(config_debug.debug ? config_debug.sprite_bounding_box_mode
+                    : GLYNX_SPRITE_BOUNDING_BOX_DISABLED, config_debug.sprite_bounding_box_decay);
+        }
+        gui_set_status_message(config_debug.sprite_bounding_box_labels
+            ? "Sprite SPRCOLL labels ON" : "Sprite SPRCOLL labels OFF", 2000);
+        break;
     default:
         break;
     }
@@ -724,6 +736,15 @@ static void draw_sprite_bounding_boxes(const ImVec2& image_pos, const ImVec2& im
 
     ImDrawList* draw_list = ImGui::GetWindowDrawList();
     ImU32 color = sprite_bounding_box_color();
+    const bool draw_labels = config_debug.sprite_bounding_box_labels;
+    static const char* k_hex = "0123456789ABCDEF";
+    ImFont* label_font = gui_default_font ? gui_default_font : ImGui::GetFont();
+    /* Keep IDs readable on the scaled Lynx image (similar to FPS overlay). */
+    float label_size = ImGui::GetFontSize() * 0.85f;
+    if (label_size < 10.0f)
+        label_size = 10.0f;
+    if (label_size > 16.0f)
+        label_size = 16.0f;
 
     for (size_t i = 0; i < boxes->size(); i++)
     {
@@ -751,6 +772,25 @@ static void draw_sprite_bounding_boxes(const ImVec2& image_pos, const ImVec2& im
         ImVec2 rect_min(image_pos.x + x0 * scale_x, image_pos.y + y0 * scale_y);
         ImVec2 rect_max(image_pos.x + x1 * scale_x, image_pos.y + y1 * scale_y);
         draw_list->AddRect(rect_min, rect_max, color, 0.0f, 0, 1.0f);
+
+        if (draw_labels)
+        {
+            char label[3];
+            label[0] = k_hex[(box.sprcoll >> 4) & 0x0F];
+            label[1] = k_hex[box.sprcoll & 0x0F];
+            label[2] = '\0';
+            ImVec2 text_size = label_font->CalcTextSizeA(label_size, FLT_MAX, 0.0f, label);
+            ImVec2 text_pos(
+                rect_min.x + ((rect_max.x - rect_min.x) - text_size.x) * 0.5f,
+                rect_min.y - text_size.y - 1.0f);
+            if (text_pos.y < image_pos.y)
+                text_pos.y = rect_min.y + 1.0f;
+            draw_list->AddText(label_font, label_size,
+                ImVec2(text_pos.x + 1.0f, text_pos.y + 1.0f),
+                IM_COL32(0, 0, 0, 220), label);
+            draw_list->AddText(label_font, label_size, text_pos,
+                IM_COL32(255, 255, 255, 255), label);
+        }
     }
 }
 #endif

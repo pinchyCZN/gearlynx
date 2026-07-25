@@ -201,6 +201,7 @@ enum config_HotkeyIndex
     config_HotkeyIndex_SelectSlot5,
     config_HotkeyIndex_Mute,
     config_HotkeyIndex_GozGodMode,
+    config_HotkeyIndex_SpriteBoundingBoxLabels,
     config_HotkeyIndex_COUNT
 };
 
@@ -237,6 +238,7 @@ struct config_Debug
     int sprite_bounding_box_mode = GLYNX_SPRITE_BOUNDING_BOX_DISABLED;
     int sprite_bounding_box_color = 0;
     int sprite_bounding_box_decay = 0;
+    bool sprite_bounding_box_labels = false; /* 2-digit SPRCOLL hex on each box */
     int scb_viewer_address = 0x0000;
     bool scb_viewer_auto = true;
     int scb_viewer_mode = 1;

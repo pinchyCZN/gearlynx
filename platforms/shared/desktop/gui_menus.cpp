@@ -564,6 +564,7 @@ static void menu_emulator(void)
 
             ImGui::Separator();
             hotkey_configuration_item("GOZ god mode:", &config_hotkeys[config_HotkeyIndex_GozGodMode]);
+            hotkey_configuration_item("Sprite SPRCOLL labels:", &config_hotkeys[config_HotkeyIndex_SpriteBoundingBoxLabels]);
 
             gui_popup_modal_hotkey();
 
@@ -1301,10 +1302,29 @@ static void menu_debug(void)
                 {
                     ImGui::BeginTooltip();
                     ImGui::Text("Number of frames to keep boxes after the frame that generated them.");
-                    ImGui::Text("0 shows only the current frame.");
+                    ImGui::Text("0 holds the last blit frame until a new one (avoids flicker).");
                     ImGui::EndTooltip();
                 }
                 ImGui::EndMenu();
+            }
+
+            if (ImGui::MenuItem("Show SPRCOLL IDs", config_hotkeys[config_HotkeyIndex_SpriteBoundingBoxLabels].str,
+                    &config_debug.sprite_bounding_box_labels))
+            {
+                if (config_debug.sprite_bounding_box_labels &&
+                    config_debug.sprite_bounding_box_mode == GLYNX_SPRITE_BOUNDING_BOX_DISABLED)
+                {
+                    config_debug.sprite_bounding_box_mode = GLYNX_SPRITE_BOUNDING_BOX_ALL;
+                    emu_set_sprite_bounding_box(config_debug.debug ? config_debug.sprite_bounding_box_mode
+                            : GLYNX_SPRITE_BOUNDING_BOX_DISABLED, config_debug.sprite_bounding_box_decay);
+                }
+            }
+            if (ImGui::IsItemHovered())
+            {
+                ImGui::BeginTooltip();
+                ImGui::Text("Draw a 2-digit hex SPRCOLL (object type in GOZ) on each box.");
+                ImGui::Text("Enabling this turns on All Sprites boxes if they were disabled.");
+                ImGui::EndTooltip();
             }
 
             ImGui::EndMenu();

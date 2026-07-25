@@ -40,8 +40,10 @@ Suzy::Suzy(Media* media, M6502* m6502, Input* input, Bus* bus)
 #if !defined(GLYNX_DISABLE_DISASSEMBLER)
     m_sprite_bounding_box_mode = GLYNX_SPRITE_BOUNDING_BOX_DISABLED;
     m_sprite_bounding_box_decay = 0;
+    m_sprite_bounding_box_capture_paused = false;
     m_sprite_bounding_box_active = false;
     m_sprite_bounding_box_valid = false;
+    m_sprite_bounding_box_sprcoll = 0;
     m_sprite_bounding_box_min_x = 0;
     m_sprite_bounding_box_min_y = 0;
     m_sprite_bounding_box_max_x = 0;
@@ -93,6 +95,16 @@ void Suzy::SetSpriteBoundingBox(GLYNX_Sprite_Bounding_Box_Mode mode, int decay)
             m_sprite_bounding_box_list_display[i].frames_left = (u8)m_sprite_bounding_box_decay;
     }
 }
+
+void Suzy::SetSpriteBoundingBoxCapturePaused(bool paused)
+{
+    m_sprite_bounding_box_capture_paused = paused;
+    if (paused)
+    {
+        m_sprite_bounding_box_active = false;
+        m_sprite_bounding_box_list.clear();
+    }
+}
 #endif
 
 void Suzy::Reset()
@@ -104,8 +116,10 @@ void Suzy::Reset()
         m_state.pen_map[i] = i;
 
 #if !defined(GLYNX_DISABLE_DISASSEMBLER)
+    m_sprite_bounding_box_capture_paused = false;
     m_sprite_bounding_box_active = false;
     m_sprite_bounding_box_valid = false;
+    m_sprite_bounding_box_sprcoll = 0;
     m_sprite_bounding_box_list.clear();
     m_sprite_bounding_box_list_display.clear();
 

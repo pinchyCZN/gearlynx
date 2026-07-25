@@ -139,6 +139,7 @@ public:
         s32 x1;
         s32 y1;
         u8 frames_left;
+        u8 sprcoll; /* SCB SPRCOLL; GOZ uses this byte as object type */
     };
 
     struct GLYNX_SCB_Info
@@ -164,6 +165,8 @@ public:
     void SwapFrameSCBList();
     void SetSCBAccumulationEnabled(bool enabled);
     void SetSpriteBoundingBox(GLYNX_Sprite_Bounding_Box_Mode mode, int decay);
+    /* Pause Begin/End updates (runahead speculation); keeps display list. */
+    void SetSpriteBoundingBoxCapturePaused(bool paused);
     std::vector<GLYNX_Sprite_Bounding_Box>* GetSpriteBoundingBoxList();
     void BeginSpriteBoundingBoxFrame();
     void EndSpriteBoundingBoxFrame();
@@ -249,8 +252,10 @@ private:
 #if !defined(GLYNX_DISABLE_DISASSEMBLER)
     GLYNX_Sprite_Bounding_Box_Mode m_sprite_bounding_box_mode;
     int m_sprite_bounding_box_decay;
+    bool m_sprite_bounding_box_capture_paused;
     bool m_sprite_bounding_box_active;
     bool m_sprite_bounding_box_valid;
+    u8 m_sprite_bounding_box_sprcoll;
     s32 m_sprite_bounding_box_min_x;
     s32 m_sprite_bounding_box_min_y;
     s32 m_sprite_bounding_box_max_x;
