@@ -283,6 +283,7 @@ struct config_Debug
     bool single_instance = false;
     bool auto_debug_settings = false;
     bool goz_god_mode = false; /* GOZ RE: patch $2381 CLC when true */
+    bool show_goz_level_select = false; /* GOZ RE: dock stage-select window */
     int mem_editor_bytes_per_row[config_memory_editor_count] = {16, 16, 16, 16, 16, 16, 16, 16, 16};
     int mem_editor_preview_data_type[config_memory_editor_count] = {0, 0, 0, 0, 0, 0, 0, 0, 0};
     int mem_editor_preview_endianess[config_memory_editor_count] = {0, 0, 0, 0, 0, 0, 0, 0, 0};

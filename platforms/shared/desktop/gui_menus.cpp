@@ -1394,6 +1394,18 @@ static void menu_debug(void)
             ImGui::EndTooltip();
         }
 
+        if (ImGui::MenuItem("GOZ level select", "", &config_debug.show_goz_level_select, config_debug.debug))
+        {
+            /* Window open/pos only — selection is not persisted. */
+        }
+        if (ImGui::IsItemHovered())
+        {
+            ImGui::BeginTooltip();
+            ImGui::Text("Dock stage select. Double-click a password to poke");
+            ImGui::Text("$87 and the 4-letter HUD; exit the tube to load.");
+            ImGui::EndTooltip();
+        }
+
         ImGui::EndMenu();
     }
 #endif

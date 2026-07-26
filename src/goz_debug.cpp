@@ -1,20 +1,20 @@
 /*
- * GOZ debug — BASE sprite compare + FUN_1FFF laser/hit probe
- * ===========================================================
- * Goal: capture enough guest state to compare Gear vs goz_pc movement
- * and laser hits without drowning the log.
+ * GOZ debug — BASE sprite compare + path / hit probes
+ * ===================================================
+ * Goal: capture guest state to compare Gear vs goz_pc (esp. t$66 path).
+ *
+ * GoObj path fields (path VM @$261F/$262F):
+ *   +$19  phase / step counter inside current move or wait op
+ *   +$1A  bytecode index into path script (loaded to ZP $6C)
+ * t$66 AI @$7716: every other frame FUN_262F(tmpl+$18) then bump/hit.
+ * t$5F AI @$761F: missile — +$1F used as X step via $1B02 (fly-across).
  *
  * Cadence (Lynx ~60Hz):
- *   Snap every GOZ_SNAP_PERIOD frames (~0.5s): pool summary + compact
- *   rows for types of interest (01/08/2D/5F/66/7C).
- *   Events always (rate-capped where noted): load_stage, stage change,
- *   1FFF HIT, 1FFF EC-offscreen (sample), laser-band activity (sample).
- *
- * Only arms detail while $2F==$04 (BASE). Other stages: stage lines only.
+ *   Snap every GOZ_SNAP_PERIOD: pool summary + detail rows.
+ *   [path] only when +1A (script idx) changes — not every +19 phase tick.
+ *   [66ai]/[262f]/[5Fai] only on +1A/+1F change (same throttle).
  *
  * Log: B:\goz_base_compare_log.txt
- *
- * Rebuild GearLynx Debug, load dock/BASE, godmode OK, play; send log.
  */
 
 #include "goz_debug.h"
@@ -28,10 +28,11 @@
 #define GOZ_LOG_PATH "B:\\goz_base_compare_log.txt"
 #define GOZ_POOL_BASE 0x4450
 #define GOZ_POOL_END  0x62C8
-#define GOZ_MAX_LINES 12000
-#define GOZ_SNAP_PERIOD 30 /* ~0.5s @ 60Hz */
-#define GOZ_DETAIL_CAP 28 /* max object rows per snap */
+#define GOZ_MAX_LINES 20000
+#define GOZ_SNAP_PERIOD 60 /* ~1s @ 60Hz */
+#define GOZ_DETAIL_CAP 12 /* max object rows per snap; prefer 66/5F */
 #define GOZ_1FFF_MISS_SAMPLE 40 /* log 1 of N non-hit exits */
+#define GOZ_PATH_TRACK_MAX 12
 
 static FILE* s_log = NULL;
 static int s_log_cleared = 0;
@@ -50,6 +51,23 @@ static u16 s_1fff_obj = 0;
 static u8 s_1fff_type = 0;
 static int s_1fff_pending = 0;
 
+/* Per-object path trail for t$66 / t$5F (addr -> last xy / +19/+1A/+1F) */
+struct PathTrack {
+	u16 addr;
+	u8 typ;
+	u16 x;
+	u16 y;
+	u8 p19;
+	u8 p1a;
+	u8 p1f;
+	u8 p20;
+	u8 p21;
+	int seen;
+};
+static PathTrack s_path[GOZ_PATH_TRACK_MAX];
+static int s_path_n = 0;
+static int s_dumped_66_script = 0;
+
 static FILE* goz_log(void)
 {
 	if(s_log)
@@ -64,10 +82,11 @@ static FILE* goz_log(void)
 	if(!s_log)
 		return NULL;
 	fprintf(s_log,
-		"==== GOZ BASE compare (sprites + $1FFF) ====\n"
+		"==== GOZ BASE compare (sprites + path + $1FFF) ====\n"
 		"snap ~0.5s: types 01/08/2D/5F/66/7C + counts\n"
+		"[path] t$66/+1A script-idx changes; t$5F +1F step changes\n"
+		"[66script] tmpl+$18 dump once; AI hooks only on idx/step change\n"
 		"events: load_stage, stage, 1fff HIT / EC / sample miss\n"
-		"fields: @addr t= xx xy=HHHH,VVVV mode=MMMM f0 s1f ai\n"
 		"----\n");
 	fflush(s_log);
 	return s_log;
@@ -122,6 +141,9 @@ void goz_debug_notify_state_load(void)
 	s_1fff_hits = 0;
 	s_1fff_ec = 0;
 	s_1fff_pending = 0;
+	s_path_n = 0;
+	s_dumped_66_script = 0;
+	memset(s_path, 0, sizeof(s_path));
 }
 
 static u8 cpu_a(M6502* cpu)
@@ -143,14 +165,153 @@ static int type_interesting(u8 t)
 		t == 0x66 || t == 0x7C || t == 0x05 || t == 0x0B;
 }
 
-/* Type-table slot $4314+2*t -> record; record+2 = AI vector. */
-static u16 type_ai(Memory* m, u8 t)
+/* Type-table slot $4314+2*t -> record. */
+static u16 type_rec(Memory* m, u8 t)
 {
 	u16 slot = (u16)(0x4314 + ((u16)t << 1));
 	u16 rec = rw(m, slot);
 	if(rec == 0 || (rec >> 8) == 0)
 		return 0;
+	return rec;
+}
+
+/* Type-table slot $4314+2*t -> record; record+2 = AI vector. */
+static u16 type_ai(Memory* m, u8 t)
+{
+	u16 rec = type_rec(m, t);
+	if(rec == 0)
+		return 0;
 	return rw(m, (u16)(rec + 2));
+}
+
+static void dump_66_path_script(Memory* m, FILE* f)
+{
+	u16 rec;
+	u16 base;
+	char buf[256];
+	int pos;
+	int i;
+	int row;
+
+	if(s_dumped_66_script || !f || !log_ok())
+		return;
+	rec = type_rec(m, 0x66);
+	if(rec == 0)
+		return;
+	s_dumped_66_script = 1;
+	base = (u16)(rec + 0x18);
+	logf(f, "[66script] tmpl=%04X path@%04X (tmpl+$18)\n",
+		(unsigned)rec, (unsigned)base);
+	/* path_vm index is a byte; dump 48 bytes for RE */
+	for(row = 0; row < 48; row += 16) {
+		pos = 0;
+		pos += snprintf(buf + pos, sizeof(buf) - (size_t)pos, "  %02X:", row);
+		for(i = 0; i < 16; i++) {
+			pos += snprintf(buf + pos, sizeof(buf) - (size_t)pos, " %02X",
+				(unsigned)rb(m, (u16)(base + row + i)));
+			if(pos >= (int)sizeof(buf) - 8)
+				break;
+		}
+		logf(f, "%s\n", buf);
+	}
+}
+
+static PathTrack* path_track_find(u16 addr, u8 typ)
+{
+	int i;
+	for(i = 0; i < s_path_n; i++) {
+		if(s_path[i].addr == addr)
+			return &s_path[i];
+	}
+	if(s_path_n >= GOZ_PATH_TRACK_MAX) {
+		/* Drop a slot that no longer matches typ priority: reuse oldest */
+		memmove(&s_path[0], &s_path[1],
+			sizeof(s_path[0]) * (GOZ_PATH_TRACK_MAX - 1));
+		s_path_n = GOZ_PATH_TRACK_MAX - 1;
+	}
+	{
+		PathTrack* t = &s_path[s_path_n++];
+		memset(t, 0, sizeof(*t));
+		t->addr = addr;
+		t->typ = typ;
+		return t;
+	}
+}
+
+/* Log t$66 / t$5F only when script index (+1A) or missile step (+1F) changes. */
+static void path_track_tick(Memory* m, FILE* f)
+{
+	u16 p = GOZ_POOL_BASE;
+	int guard;
+
+	dump_66_path_script(m, f);
+
+	for(guard = 0; guard < 256; guard++) {
+		u8 t;
+		u16 nxt;
+		u16 x, y;
+		u8 p19, p1a, p1f, p20, p21;
+		PathTrack* tr;
+		int dx, dy;
+		int chg;
+
+		if(p < GOZ_POOL_BASE || p >= GOZ_POOL_END)
+			break;
+		if(rb(m, (u16)(p + 4)) == 0xFF)
+			break;
+		t = rb(m, (u16)(p + 2));
+		if(t == 0xFF)
+			break;
+		if(t != 0x66 && t != 0x5F)
+			goto next;
+
+		x = rw(m, (u16)(p + 7));
+		y = rw(m, (u16)(p + 9));
+		p19 = rb(m, (u16)(p + 0x19));
+		p1a = rb(m, (u16)(p + 0x1A));
+		p1f = rb(m, (u16)(p + 0x1F));
+		p20 = rb(m, (u16)(p + 0x20));
+		p21 = rb(m, (u16)(p + 0x21));
+		tr = path_track_find(p, t);
+		dx = tr->seen ? ((int)x - (int)tr->x) : 0;
+		dy = tr->seen ? ((int)y - (int)tr->y) : 0;
+		/* Opcode boundaries only — +19 ticks flooded the old log. */
+		chg = !tr->seen || p1a != tr->p1a ||
+			(t == 0x5F && p1f != tr->p1f);
+		if(chg) {
+			logf(f,
+				"[path] t=%02X @%04X tick=%d xy=%04X,%04X d=%+d,%+d "
+				"+19=%02X +1A=%02X +1F=%02X +20=%02X +21=%02X mode=%04X\n",
+				(unsigned)t, (unsigned)p, s_tick_i,
+				(unsigned)x, (unsigned)y, dx, dy,
+				(unsigned)p19, (unsigned)p1a, (unsigned)p1f,
+				(unsigned)p20, (unsigned)p21,
+				(unsigned)rw(m, (u16)(p + 5)));
+			tr->seen = 1;
+			tr->typ = t;
+			tr->x = x;
+			tr->y = y;
+			tr->p19 = p19;
+			tr->p1a = p1a;
+			tr->p1f = p1f;
+			tr->p20 = p20;
+			tr->p21 = p21;
+		} else {
+			/* Keep xy warm for next delta without logging. */
+			tr->x = x;
+			tr->y = y;
+			tr->p19 = p19;
+			tr->p20 = p20;
+			tr->p21 = p21;
+		}
+	next:
+		nxt = rw(m, (u16)(p + 3));
+		if(nxt == 0 || nxt == p)
+			break;
+		if(nxt < GOZ_POOL_BASE || nxt >= GOZ_POOL_END)
+			break;
+		p = nxt;
+	}
 }
 
 static u16 find_player(Memory* m)
@@ -252,12 +413,14 @@ static void snap_pool(Memory* m, FILE* f)
 		t = rb(m, (u16)(p + 2));
 		if(t == 0xFF)
 			break;
-		if(type_interesting(t) && t != 0x01) {
+		/* Prefer path targets over sine-chain flood. */
+		if((t == 0x66 || t == 0x5F || t == 0x7C || t == 0x08) &&
+			detail < GOZ_DETAIL_CAP) {
 			ai = type_ai(m, t);
 			logf(f,
 				"  @%04X t=%02X xy=%04X,%04X mode=%04X f0=%02X f1=%02X "
-				"hs=%02X%02X vs=%02X%02X e=%02X%02X%02X%02X +1F=%02X "
-				"+20=%02X ai=%04X\n",
+				"hs=%02X%02X vs=%02X%02X e=%02X%02X%02X%02X "
+				"+19=%02X +1A=%02X +1F=%02X +20=%02X +21=%02X ai=%04X\n",
 				(unsigned)p, (unsigned)t,
 				(unsigned)rw(m, (u16)(p + 7)),
 				(unsigned)rw(m, (u16)(p + 9)),
@@ -272,8 +435,11 @@ static void snap_pool(Memory* m, FILE* f)
 				(unsigned)rb(m, (u16)(p + 0x1C)),
 				(unsigned)rb(m, (u16)(p + 0x1D)),
 				(unsigned)rb(m, (u16)(p + 0x1E)),
+				(unsigned)rb(m, (u16)(p + 0x19)),
+				(unsigned)rb(m, (u16)(p + 0x1A)),
 				(unsigned)rb(m, (u16)(p + 0x1F)),
 				(unsigned)rb(m, (u16)(p + 0x20)),
+				(unsigned)rb(m, (u16)(p + 0x21)),
 				(unsigned)ai);
 			detail++;
 		}
@@ -439,13 +605,87 @@ bool goz_debug_hook(M6502* cpu, Memory* memory, u16 pc)
 		return false;
 	}
 
-	/* --- frame tick: periodic snap on BASE --- */
+	/* --- t$66 AI / path VM / t$5F: log only when +1A (or +1F) changes --- */
+	if((pc == 0x7716 || pc == 0x262F || pc == 0x761F) && stage == 0x04) {
+		u16 o = rw(memory, 0x003D);
+		u8 typ;
+		PathTrack* tr;
+		u8 p1a, p1f;
+		int idx_chg;
+
+		if(o < GOZ_POOL_BASE || o >= GOZ_POOL_END)
+			return false;
+		typ = rb(memory, (u16)(o + 2));
+		if(pc == 0x761F) {
+			if(typ != 0x5F)
+				return false;
+		} else if(typ != 0x66) {
+			return false;
+		}
+		p1a = rb(memory, (u16)(o + 0x1A));
+		p1f = rb(memory, (u16)(o + 0x1F));
+		tr = path_track_find(o, typ);
+		idx_chg = !tr->seen || p1a != tr->p1a ||
+			(typ == 0x5F && p1f != tr->p1f);
+		if(!idx_chg)
+			return false;
+		/* Claim this index so we don't re-log every AI call this op. */
+		tr->seen = 1;
+		tr->typ = typ;
+		tr->p1a = p1a;
+		tr->p1f = p1f;
+		tr->x = rw(memory, (u16)(o + 7));
+		tr->y = rw(memory, (u16)(o + 9));
+		tr->p19 = rb(memory, (u16)(o + 0x19));
+		f = goz_log();
+		if(!f)
+			return false;
+		if(pc == 0x7716) {
+			logf(f,
+				"[66ai] tick=%d $08=%02X @%04X xy=%04X,%04X "
+				"+19=%02X +1A=%02X +20=%02X +21=%02X mode=%04X "
+				"$4A=%04X\n",
+				s_tick_i, (unsigned)rb(memory, 0x0008),
+				(unsigned)o, (unsigned)tr->x, (unsigned)tr->y,
+				(unsigned)tr->p19, (unsigned)p1a,
+				(unsigned)rb(memory, (u16)(o + 0x20)),
+				(unsigned)rb(memory, (u16)(o + 0x21)),
+				(unsigned)rw(memory, (u16)(o + 5)),
+				(unsigned)rw(memory, 0x004A));
+		} else if(pc == 0x262F) {
+			u8 a = cpu_a(cpu);
+			u16 tmpl = rw(memory, 0x004A);
+			u16 path = (u16)(tmpl + a);
+			logf(f,
+				"[262f] tick=%d @%04X A=%02X path=%04X +19=%02X "
+				"+1A=%02X op[%02X]=%02X xy=%04X,%04X\n",
+				s_tick_i, (unsigned)o, (unsigned)a,
+				(unsigned)path, (unsigned)tr->p19,
+				(unsigned)p1a, (unsigned)p1a,
+				(unsigned)rb(memory, (u16)(path + p1a)),
+				(unsigned)tr->x, (unsigned)tr->y);
+		} else {
+			logf(f,
+				"[5Fai] tick=%d @%04X xy=%04X,%04X +1F=%02X "
+				"(X-step) +19=%02X +1A=%02X mode=%04X\n",
+				s_tick_i, (unsigned)o,
+				(unsigned)tr->x, (unsigned)tr->y, (unsigned)p1f,
+				(unsigned)tr->p19, (unsigned)p1a,
+				(unsigned)rw(memory, (u16)(o + 5)));
+		}
+		return false;
+	}
+
+	/* --- frame tick: path track + periodic snap on BASE --- */
 	if(pc == 0x2E21) {
 		s_tick_i++;
-		if(stage == 0x04 && (s_tick_i % GOZ_SNAP_PERIOD) == 0) {
+		if(stage == 0x04) {
 			f = goz_log();
-			if(f)
-				snap_pool(memory, f);
+			if(f) {
+				path_track_tick(memory, f);
+				if((s_tick_i % GOZ_SNAP_PERIOD) == 0)
+					snap_pool(memory, f);
+			}
 		}
 	}
 

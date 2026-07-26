@@ -87,6 +87,7 @@
     <ClInclude Include="..\shared\desktop\gui_debug_scb_viewer.h" />
     <ClInclude Include="..\shared\desktop\gui_debug_lcd.h" />
     <ClInclude Include="..\shared\desktop\gui_debug_m6502.h" />
+    <ClInclude Include="..\shared\desktop\gui_debug_goz_level.h" />
     <ClInclude Include="..\shared\desktop\gui_debug_memeditor.h" />
     <ClInclude Include="..\shared\desktop\gui_debug_memory.h" />
     <ClInclude Include="..\shared\desktop\gui_debug_mikey.h" />
@@ -173,6 +174,7 @@
     <ClCompile Include="..\shared\desktop\gui_debug_scb_viewer.cpp" />
     <ClCompile Include="..\shared\desktop\gui_debug_lcd.cpp" />
     <ClCompile Include="..\shared\desktop\gui_debug_m6502.cpp" />
+    <ClCompile Include="..\shared\desktop\gui_debug_goz_level.cpp" />
     <ClCompile Include="..\shared\desktop\gui_debug_memeditor.cpp" />
     <ClCompile Include="..\shared\desktop\gui_debug_memory.cpp" />
     <ClCompile Include="..\shared\desktop\gui_debug_mikey.cpp" />
