@@ -109,6 +109,8 @@ static void set_defaults(void)
     config_hotkeys[config_HotkeyIndex_SelectSlot4] = make_hotkey(SDL_SCANCODE_4, SDL_KMOD_CTRL);
     config_hotkeys[config_HotkeyIndex_SelectSlot5] = make_hotkey(SDL_SCANCODE_5, SDL_KMOD_CTRL);
     config_hotkeys[config_HotkeyIndex_Mute] = make_hotkey(SDL_SCANCODE_U, SDL_KMOD_CTRL);
+    config_hotkeys[config_HotkeyIndex_FFWDSlower] = make_hotkey(SDL_SCANCODE_LEFTBRACKET, SDL_KMOD_NONE);
+    config_hotkeys[config_HotkeyIndex_FFWDFaster] = make_hotkey(SDL_SCANCODE_RIGHTBRACKET, SDL_KMOD_NONE);
     config_hotkeys[config_HotkeyIndex_GozGodMode] = make_hotkey(SDL_SCANCODE_G, SDL_KMOD_NONE);
     config_hotkeys[config_HotkeyIndex_SpriteBoundingBoxLabels] = make_hotkey(SDL_SCANCODE_L, SDL_KMOD_NONE);
 
@@ -298,6 +300,8 @@ void config_read(void)
     config_emulator.theme = read_int("Emulator", "Theme", config_Theme_Dark);
     config_emulator.theme = CLAMP(config_emulator.theme, config_Theme_Light, config_Theme_Dark);
     config_emulator.ffwd_speed = read_int("Emulator", "FFWD", 1);
+    config_emulator.ffwd_frames = read_int("Emulator", "FFWDFrames", 1);
+    config_emulator.ffwd_frames = CLAMP(config_emulator.ffwd_frames, 1, 10);
     config_emulator.runahead = read_int("Emulator", "RunAhead", 0);
     config_emulator.runahead = CLAMP(config_emulator.runahead, 0, 3);
     config_emulator.save_slot = read_int("Emulator", "SaveSlot", 0);
@@ -456,6 +460,8 @@ void config_read(void)
     config_hotkeys[config_HotkeyIndex_SelectSlot4] = read_hotkey("Hotkeys", "SelectSlot4", make_hotkey(SDL_SCANCODE_4, SDL_KMOD_CTRL));
     config_hotkeys[config_HotkeyIndex_SelectSlot5] = read_hotkey("Hotkeys", "SelectSlot5", make_hotkey(SDL_SCANCODE_5, SDL_KMOD_CTRL));
     config_hotkeys[config_HotkeyIndex_Mute] = read_hotkey("Hotkeys", "Mute", make_hotkey(SDL_SCANCODE_U, SDL_KMOD_CTRL));
+    config_hotkeys[config_HotkeyIndex_FFWDSlower] = read_hotkey("Hotkeys", "FFWDSlower", make_hotkey(SDL_SCANCODE_LEFTBRACKET, SDL_KMOD_NONE));
+    config_hotkeys[config_HotkeyIndex_FFWDFaster] = read_hotkey("Hotkeys", "FFWDFaster", make_hotkey(SDL_SCANCODE_RIGHTBRACKET, SDL_KMOD_NONE));
     config_hotkeys[config_HotkeyIndex_GozGodMode] = read_hotkey("Hotkeys", "GozGodMode", make_hotkey(SDL_SCANCODE_G, SDL_KMOD_NONE));
     config_hotkeys[config_HotkeyIndex_SpriteBoundingBoxLabels] = read_hotkey("Hotkeys", "SpriteBoundingBoxLabels", make_hotkey(SDL_SCANCODE_L, SDL_KMOD_NONE));
 
@@ -555,6 +561,7 @@ void config_write(void)
     write_bool("Emulator", "AlwaysShowMenu", config_emulator.always_show_menu);
     write_int("Emulator", "Theme", config_emulator.theme);
     write_int("Emulator", "FFWD", config_emulator.ffwd_speed);
+    write_int("Emulator", "FFWDFrames", config_emulator.ffwd_frames);
     write_int("Emulator", "RunAhead", config_emulator.runahead);
     write_int("Emulator", "SaveSlot", config_emulator.save_slot);
     write_bool("Emulator", "FastSpriteRendering", config_emulator.fast_sprite_rendering);
@@ -676,6 +683,8 @@ void config_write(void)
     write_hotkey("Hotkeys", "SelectSlot4", config_hotkeys[config_HotkeyIndex_SelectSlot4]);
     write_hotkey("Hotkeys", "SelectSlot5", config_hotkeys[config_HotkeyIndex_SelectSlot5]);
     write_hotkey("Hotkeys", "Mute", config_hotkeys[config_HotkeyIndex_Mute]);
+    write_hotkey("Hotkeys", "FFWDSlower", config_hotkeys[config_HotkeyIndex_FFWDSlower]);
+    write_hotkey("Hotkeys", "FFWDFaster", config_hotkeys[config_HotkeyIndex_FFWDFaster]);
     write_hotkey("Hotkeys", "GozGodMode", config_hotkeys[config_HotkeyIndex_GozGodMode]);
     write_hotkey("Hotkeys", "SpriteBoundingBoxLabels", config_hotkeys[config_HotkeyIndex_SpriteBoundingBoxLabels]);
 

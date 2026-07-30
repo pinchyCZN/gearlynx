@@ -290,6 +290,24 @@ void gui_shortcut(gui_ShortCutEvent event)
     case gui_ShortcutShowMainMenu:
         config_emulator.always_show_menu = !config_emulator.always_show_menu;
         break;
+    case gui_ShortcutFFWDSlower:
+        if (config_emulator.ffwd_frames > 1)
+            config_emulator.ffwd_frames--;
+        {
+            std::string message("FForward speed: ");
+            message += std::to_string(config_emulator.ffwd_frames);
+            gui_set_status_message(message.c_str(), 1500);
+        }
+        break;
+    case gui_ShortcutFFWDFaster:
+        if (config_emulator.ffwd_frames < 10)
+            config_emulator.ffwd_frames++;
+        {
+            std::string message("FForward speed: ");
+            message += std::to_string(config_emulator.ffwd_frames);
+            gui_set_status_message(message.c_str(), 1500);
+        }
+        break;
     case gui_ShortcutGozGodMode:
         config_debug.goz_god_mode = !config_debug.goz_god_mode;
         goz_godmode_set(config_debug.goz_god_mode);

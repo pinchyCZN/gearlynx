@@ -86,6 +86,8 @@ struct config_Emulator
     bool pause_when_inactive = true;
     bool ffwd = false;
     int ffwd_speed = 1;
+    /* While FF is on: emulate this many frames per host present (1 = current FF). */
+    int ffwd_frames = 1;
     int runahead = 0;
     bool fast_sprite_rendering = false;
     bool show_info = false;
@@ -202,6 +204,8 @@ enum config_HotkeyIndex
     config_HotkeyIndex_Mute,
     config_HotkeyIndex_GozGodMode,
     config_HotkeyIndex_SpriteBoundingBoxLabels,
+    config_HotkeyIndex_FFWDSlower,
+    config_HotkeyIndex_FFWDFaster,
     config_HotkeyIndex_COUNT
 };
 

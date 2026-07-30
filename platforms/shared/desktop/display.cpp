@@ -80,22 +80,30 @@ void display_frame_throttle(void)
 
         if (config_emulator.ffwd)
         {
-            switch (config_emulator.ffwd_speed)
+            /* Batch mode (ffwd_frames > 1): run uncapped; soft rates only for 1:1. */
+            if (config_emulator.ffwd_frames > 1)
             {
-                case 0:
-                    min = 16.666f / 1.5f;
-                    break;
-                case 1:
-                    min = 16.666f / 2.0f;
-                    break;
-                case 2:
-                    min = 16.666f / 2.5f;
-                    break;
-                case 3:
-                    min = 16.666f / 3.0f;
-                    break;
-                default:
-                    min = 0.0f;
+                min = 0.0f;
+            }
+            else
+            {
+                switch (config_emulator.ffwd_speed)
+                {
+                    case 0:
+                        min = 16.666f / 1.5f;
+                        break;
+                    case 1:
+                        min = 16.666f / 2.0f;
+                        break;
+                    case 2:
+                        min = 16.666f / 2.5f;
+                        break;
+                    case 3:
+                        min = 16.666f / 3.0f;
+                        break;
+                    default:
+                        min = 0.0f;
+                }
             }
         }
 

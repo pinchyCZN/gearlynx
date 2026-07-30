@@ -542,6 +542,8 @@ static void menu_emulator(void)
             hotkey_configuration_item("Save State Slot 5:", &config_hotkeys[config_HotkeyIndex_SelectSlot5]);
             hotkey_configuration_item("Screenshot:", &config_hotkeys[config_HotkeyIndex_Screenshot]);
             hotkey_configuration_item("Mute Audio:", &config_hotkeys[config_HotkeyIndex_Mute]);
+            hotkey_configuration_item("FForward Slower:", &config_hotkeys[config_HotkeyIndex_FFWDSlower]);
+            hotkey_configuration_item("FForward Faster:", &config_hotkeys[config_HotkeyIndex_FFWDFaster]);
             hotkey_configuration_item("Fullscreen:", &config_hotkeys[config_HotkeyIndex_Fullscreen]);
             hotkey_configuration_item("Show Main Menu:", &config_hotkeys[config_HotkeyIndex_ShowMainMenu]);
 
@@ -580,6 +582,25 @@ static void menu_emulator(void)
             ImGui::Text("Use a simpler Suzy sprite renderer.");
             ImGui::Text("This is faster but it is less accurate.");
             ImGui::EndTooltip();
+        }
+
+        ImGui::Separator();
+
+        if (ImGui::BeginMenu("FForward Speed"))
+        {
+            ImGui::PushItemWidth(200.0f);
+            ImGui::SliderInt("##ffwd_frames", &config_emulator.ffwd_frames, 1, 10);
+            ImGui::PopItemWidth();
+            if (ImGui::IsItemHovered())
+            {
+                ImGui::BeginTooltip();
+                ImGui::Text("While Fast Forward is on:");
+                ImGui::Text("1 = one emu frame per present (current FF).");
+                ImGui::Text("2-10 = emulate N frames, then present once.");
+                ImGui::Text("Hotkeys: [ slower, ] faster.");
+                ImGui::EndTooltip();
+            }
+            ImGui::EndMenu();
         }
 
         ImGui::Separator();

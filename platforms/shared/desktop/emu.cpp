@@ -360,14 +360,44 @@ void emu_update(void)
         {
             rewind_commit_seek();
 
-            int runahead = runahead_get_frames();
-            if (runahead > 0)
-                runahead_run(runahead, emu_frame_buffer, audio_buffer, &sampleCount);
-            else
-                core->RunToVBlank(emu_frame_buffer, audio_buffer, &sampleCount);
+            int batch = 1;
+            if (config_emulator.ffwd)
+            {
+                batch = config_emulator.ffwd_frames;
+                if (batch < 1)
+                    batch = 1;
+                else if (batch > 10)
+                    batch = 10;
+            }
 
-            frame_executed = true;
-            frame_completed = true;
+            int runahead = runahead_get_frames();
+            if ((runahead > 0) && (batch == 1))
+            {
+                runahead_run(runahead, emu_frame_buffer, audio_buffer, &sampleCount);
+                frame_executed = true;
+                frame_completed = true;
+            }
+            else
+            {
+                int completed = 0;
+                for (int i = 0; i < batch; i++)
+                {
+                    int sc = 0;
+                    core->RunToVBlank(emu_frame_buffer, audio_buffer, &sc);
+                    completed++;
+                    /* Keep audio from the last frame only; discard intermediates. */
+                    if (i == (batch - 1))
+                        sampleCount = sc;
+                }
+
+                if (completed > 0)
+                {
+                    frame_executed = true;
+                    frame_completed = true;
+                    if (completed > 1)
+                        emu_frame_counter += (completed - 1);
+                }
+            }
         }
     }
 
