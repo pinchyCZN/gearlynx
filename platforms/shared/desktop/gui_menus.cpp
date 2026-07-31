@@ -575,7 +575,11 @@ static void menu_emulator(void)
 
         ImGui::Separator();
 
-        ImGui::MenuItem("Fast Sprite Rendering", "", &config_emulator.fast_sprite_rendering);
+        if (ImGui::MenuItem("Fast Sprite Rendering", "", &config_emulator.fast_sprite_rendering))
+        {
+            /* Apply live -- config alone only took effect on next load/reset. */
+            emu_set_fast_sprite_rendering(config_emulator.fast_sprite_rendering);
+        }
         if (ImGui::IsItemHovered())
         {
             ImGui::BeginTooltip();
