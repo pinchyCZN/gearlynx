@@ -27,6 +27,18 @@
 #include "config.h"
 #include "gui.h"
 #include "emu.h"
+#include "mikey_defines.h"
+
+#include <cstring>
+
+/*
+ * GOZ: when saving RAM as binary, overlay live Mikey audio regs into the
+ * 64KB image ($FD20..$FD3F channels, $FD40..$FD44 atten/pan, $FD50 stereo).
+ * Raw ram[] at those addresses is not the hardware state. Set 0 to disable.
+ */
+#ifndef GOZ_DUMP_BUS_IO
+#define GOZ_DUMP_BUS_IO 1
+#endif
 
 static MemEditor mem_edit[MEMORY_EDITOR_MAX];
 static int mem_edit_select = -1;
@@ -220,8 +232,44 @@ void gui_debug_memory_show_address(int editor, int address)
     mem_edit[editor].JumpToAddressCentered(address);
 }
 
+#if GOZ_DUMP_BUS_IO
+/* Write 64KB RAM dump with live Mikey audio regs (not ram[] shadow). */
+static void goz_save_ram_binary_with_audio(const char* file_path)
+{
+    GearlynxCore* core = emu_get_core();
+    Memory* memory = core->GetMemory();
+    Mikey* mikey = core->GetMikey();
+    u8* ram = memory->GetRAM();
+    u8 buf[0x10000];
+    u16 addr;
+    FILE* file;
+
+    memcpy(buf, ram, 0x10000);
+
+    for (addr = MIKEY_AUD0VOL; addr <= MIKEY_AUD3MISC; addr++)
+        buf[addr] = mikey->Read<true>(addr);
+    for (addr = MIKEY_ATTEN_A; addr <= MIKEY_MPAN; addr++)
+        buf[addr] = mikey->Read<true>(addr);
+    buf[MIKEY_MSTEREO] = mikey->Read<true>(MIKEY_MSTEREO);
+
+    file = fopen_utf8(file_path, "wb");
+    if (file)
+    {
+        (void)fwrite(buf, 1, 0x10000, file);
+        fclose(file);
+    }
+}
+#endif
+
 void gui_debug_memory_save_dump(const char* file_path, bool binary)
 {
+#if GOZ_DUMP_BUS_IO
+    if (binary && current_mem_edit == MEMORY_EDITOR_RAM)
+    {
+        goz_save_ram_binary_with_audio(file_path);
+        return;
+    }
+#endif
     if (binary)
         mem_edit[current_mem_edit].SaveToBinaryFile(file_path);
     else
