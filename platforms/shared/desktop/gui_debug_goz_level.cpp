@@ -82,7 +82,7 @@ static const GozLevelEntry s_goz_levels[] = {
     { "NEAR", 0x32, 0x05 }, /* 52 */
     { "BOTZ", 0x14, 0x7A }, /* 53 */
     { "STOB", 0x67, 0x41 }, /* 54 */
-    { NULL,  0xBB, 0xBB }, /* 55 */
+    { "????", 0xBB, 0xBB }, /* 55 TRYX secret (blank CODE) */
     { NULL,  0xBB, 0xBB }, /* 56 */
     { NULL,  0xBB, 0xBB }, /* 57 */
     { "SSSS", 0x66, 0x66 }, /* 58 */
