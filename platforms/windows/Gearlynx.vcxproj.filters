@@ -255,6 +255,9 @@
     <ClInclude Include="..\shared\desktop\goz_agent\goz_agent.h">
       <Filter>desktop\goz_agent</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\..\goz_pc\goz_report.h">
+      <Filter>desktop\goz_agent</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\src\m6502_inline.h">
       <Filter>core</Filter>
     </ClInclude>
@@ -500,6 +503,9 @@
       <Filter>desktop\goz_agent</Filter>
     </ClCompile>
     <ClCompile Include="..\shared\desktop\goz_agent\goz_agent_probe.cpp">
+      <Filter>desktop\goz_agent</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\goz_pc\goz_report.c">
       <Filter>desktop\goz_agent</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\m6502_functors.cpp">

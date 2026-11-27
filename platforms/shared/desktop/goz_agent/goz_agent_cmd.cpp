@@ -24,6 +24,7 @@
 
 #include "goz_agent.h"
 #include "goz_debug.h"
+#include "../../../../../goz_pc/goz_report.h"
 #include "../emu.h"
 #include "../config.h"
 #include "../application.h"
@@ -254,12 +255,52 @@ static void ran(AgentReply& r, const char* verb, int done, bool hit)
 	}
 }
 
+/*
+ * OURS. n ticks: each runs to the next arrival at the tick pc with
+ * Gearlynx's run-to breakpoint, which stops BEFORE the instruction - the
+ * moment the port's g_ram matches, between two goz_host_frame calls.
+ * The first from a point inside a tick only finishes that tick. until > 0
+ * runs to the arrival at which the count is until instead.
+ */
+static void run_ticks(const char* verb, long n, long max, AgentReply& r, unsigned long long until = 0)
+{
+	long done = 0;
+	int  frames = 0;
+	bool hit = false;
+
+	if (until) {
+		n = 1000000;
+	}
+	while ((until ? g_goz_agent_ticks < until : done < n) && !agent_cancelled()) {
+		s_core->GetM6502()->AddRunToBreakpoint(g_goz_agent_tick_pc);
+		frames += emu_debug_run_frames((int)max, before_frame, &hit);
+		if (!hit || pc() != g_goz_agent_tick_pc) {
+			break;
+		}
+		done++;
+	}
+	r.ok("%s ticks=%ld tick=%llu frames=%d frame=%llu pc=$%04x stop=%s", verb, done,
+		(unsigned long long)g_goz_agent_ticks, frames, frame(), pc(),
+		(until ? g_goz_agent_ticks >= until : done == n) ? "done" : agent_cancelled() ? "cancel"
+		: hit ? "break" : "no-tick");
+}
+
 static void cmd_step(const char* line, AgentReply& r)
 {
 	long n = 1;
+	long max = 60;
 	bool hit;
 
 	if (!need_rom(r) || !need_idle(r)) {
+		return;
+	}
+	if (agent_arg_num(line, "ticks", &n)) {
+		agent_arg_num(line, "max", &max);
+		if (n < 1 || n > 100000 || max < 1) {
+			r.err("STEP ticks=1..100000 [max=frames per tick, default 60]");
+			return;
+		}
+		run_ticks("STEP", n, max, r);
 		return;
 	}
 	agent_arg_num(line, "n", &n);
@@ -281,6 +322,16 @@ static void cmd_run_to(const char* line, AgentReply& r)
 		return;
 	}
 	agent_arg_num(line, "max", &max);
+	if (agent_arg_num(line, "tick", &want)) {
+		if ((unsigned long long)want <= g_goz_agent_ticks) {
+			r.err("already at tick %llu, past %ld", (unsigned long long)g_goz_agent_ticks, want);
+			return;
+		}
+		long tmax = 60;
+		agent_arg_num(line, "max", &tmax);
+		run_ticks("RUN_TO", 0, tmax, r, (unsigned long long)want);
+		return;
+	}
 	if (agent_arg_num(line, "frame", &want)) {
 		if ((unsigned long long)want <= frame()) {
 			r.err("already at frame %llu, past %ld - RESET or STATE load to go back", frame(), want);
@@ -501,6 +552,7 @@ static void after_load(void)
 {
 	srand(AGENT_SEED);
 	emu_frame_counter = 0;
+	g_goz_agent_ticks = 0;
 	goz_debug_notify_state_load();
 	hold(s_held);
 }
@@ -625,14 +677,55 @@ void agent_cmd_status(std::string& out)
 	const char* state = emu_is_empty() ? "empty" : !config_debug.debug ? "free"
 						: emu_is_debug_idle() ? "stopped" : "running";
 
-	sprintf(buf, "frame=%llu pc=$%04x state=%s held=%s", frame(), pc(), state, key_names(s_held).c_str());
+	sprintf(buf, "tick=%llu frame=%llu pc=$%04x state=%s held=%s", (unsigned long long)g_goz_agent_ticks,
+		frame(), pc(), state, key_names(s_held).c_str());
 	out = buf;
 	agent_probe_status(out);
 }
 
 static const char* k_help =
 	"PAUSE CONTINUE WAIT STEP RUN_TO STEPI RESET LOAD READ WRITE DISASM REGS SETREG "
-	"BREAK WATCH HOOK TRACE STATE SCREEN DUMPRAM INPUT AUDIO MUTE QUIT HELP STATUS CANCEL";
+	"BREAK WATCH HOOK TRACE STATE SCREEN DUMPRAM INPUT AUDIO GOZ TICK MUTE QUIT HELP STATUS CANCEL";
+
+static void report_line(void* ctx, const char* text)
+{
+	((AgentReply*)ctx)->line("%s", text);
+}
+
+/* OURS. GOZ [type=HEX] [obj=HEX]: goz_report's game state, or one object's bytes. */
+static void cmd_goz(const char* line, AgentReply& r)
+{
+	const u8* ram = s_core->GetMemory()->GetRAM();
+	char      head[256];
+	u32       v;
+	int       type = -1;
+
+	if (agent_arg_hex(line, "obj", &v) && v <= 0xFFFF) {
+		goz_report_obj(ram, (unsigned short)v, head, sizeof head);
+		r.line("%s", head);
+		r.ok("GOZ obj=$%04x", v);
+		return;
+	}
+	if (agent_arg_hex(line, "type", &v)) {
+		type = (int)(v & 0xFF);
+	}
+	goz_report(ram, type, head, sizeof head, report_line, &r);
+	r.ok("GOZ tick=%llu %s", (unsigned long long)g_goz_agent_ticks, head);
+}
+
+/* OURS. TICK [pc=HEX] [zero]: the tick pc and count. */
+static void cmd_tick(const char* line, AgentReply& r)
+{
+	u32 v;
+
+	if (agent_arg_hex(line, "pc", &v) && v <= 0xFFFF) {
+		g_goz_agent_tick_pc = (u16)v;
+	}
+	if (agent_flag(line, "zero")) {
+		g_goz_agent_ticks = 0;
+	}
+	r.ok("TICK tick=%llu pc=$%04x frame=%llu", (unsigned long long)g_goz_agent_ticks, g_goz_agent_tick_pc, frame());
+}
 
 int agent_cmd_execute(const char* line, AgentReply& r)
 {
@@ -715,6 +808,10 @@ int agent_cmd_execute(const char* line, AgentReply& r)
 		cmd_dumpram(line, r);
 	} else if (verb == "INPUT") {
 		cmd_input(line, r);
+	} else if (verb == "GOZ") {
+		cmd_goz(line, r);
+	} else if (verb == "TICK") {
+		cmd_tick(line, r);
 	} else if (verb == "AUDIO") {
 		cmd_audio(r);
 	} else if (verb == "MUTE") {

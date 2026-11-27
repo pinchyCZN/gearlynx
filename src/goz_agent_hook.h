@@ -7,9 +7,9 @@
  * so a change here recompiles most of the core - the reason goz_debug.h
  * is frozen (CLAUDE.md rule 5) applies here too.
  *
- * g_goz_agent_armed is non-zero while any WATCH or HOOK is armed; with
- * none, each call site costs a load and a branch. Everything is set and
- * read on the emulator thread, so nothing here is volatile.
+ * g_goz_agent_armed is non-zero while the agent wants the calls: it
+ * counts game ticks at the tick pc, so in practice always. Everything is
+ * set and read on the emulator thread, so nothing here is volatile.
  */
 #ifndef GOZ_AGENT_HOOK_H
 #define GOZ_AGENT_HOOK_H

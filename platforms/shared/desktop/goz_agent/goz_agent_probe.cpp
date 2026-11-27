@@ -10,6 +10,12 @@
  *
  * Writes by Suzy's sprite engine and by the cart loader do not go
  * through Memory::Write and are not seen by a WATCH.
+ *
+ * TICKS. The game's logic tick starts at LAB_0515 (INC $08) and runs
+ * once every few video frames; the port's unit of work is that tick,
+ * not a frame. on_exec counts each execution of the tick pc, so the
+ * core's hooks stay armed whenever the agent runs: ticks are counted
+ * whether or not a probe is set.
  */
 #include <stdio.h>
 #include <string.h>
@@ -26,8 +32,10 @@
 #define TRACE_MAX  8192
 #define DEFAULT_HITS 1000
 
-int g_goz_agent_armed = 0;
+int g_goz_agent_armed = 1;
 int g_goz_agent_stop = 0;
+u64 g_goz_agent_ticks = 0;
+u16 g_goz_agent_tick_pc = 0x0515;
 
 enum { OPD_V, OPD_OLD, OPD_A, OPD_X, OPD_Y, OPD_S, OPD_P, OPD_PC, OPD_MEM, OPD_MEMW };
 
@@ -70,12 +78,14 @@ static u16                      s_pc;
 static M6502*                   s_cpu;
 static Memory*                  s_mem;
 
+static int s_live;
+
 static void rearm(void)
 {
-	g_goz_agent_armed = 0;
+	s_live = 0;
 	for (int i = 0; i < PROBE_MAX; i++) {
 		if (s_probe[i].used && s_probe[i].hits < s_probe[i].max) {
-			g_goz_agent_armed = 1;
+			s_live = 1;
 		}
 	}
 }
@@ -244,6 +254,12 @@ void goz_agent_on_exec(M6502* cpu, Memory* memory, u16 pc)
 	s_cpu = cpu;
 	s_mem = memory;
 	s_pc = pc;
+	if (pc == g_goz_agent_tick_pc) {
+		g_goz_agent_ticks++;
+	}
+	if (!s_live) {
+		return;
+	}
 	for (int i = 0; i < PROBE_MAX; i++) {
 		Probe& p = s_probe[i];
 		if (!p.used || p.watch || p.hits >= p.max || pc < p.lo || pc > p.hi) {
@@ -262,6 +278,9 @@ void goz_agent_on_write(Memory* memory, u16 address, u8 value)
 	char buf[64];
 
 	s_mem = memory;
+	if (!s_live) {
+		return;
+	}
 	for (int i = 0; i < PROBE_MAX; i++) {
 		Probe& p = s_probe[i];
 		if (!p.used || !p.watch || p.hits >= p.max || address < p.lo || address > p.hi) {
