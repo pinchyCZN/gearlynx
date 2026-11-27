@@ -34,6 +34,9 @@
 #include "mcp/mcp_manager.h"
 #include "vscode/debug_monitor_server.h"
 #include "vscode/framebuffer_server.h"
+#if defined(GOZ_DEBUG_HOOK)
+#include "goz_agent/goz_agent.h"
+#endif
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #if defined(_WIN32)
@@ -80,6 +83,7 @@ static void update_debug_sprites_accumulated(void);
 static void render_debug_sprites(int count);
 static void reset_rewind_timing(void);
 static int get_rewind_pop_budget(void);
+static void fill_debug_run(GearlynxCore::GLYNX_Debug_Run* debug_run, bool step);
 static bool is_direction_key(GLYNX_Keys key);
 static u16 filter_direction_input(u16 state);
 static void update_direction_input(GLYNX_Keys key, bool pressed);
@@ -135,6 +139,10 @@ bool emu_init(void)
 
     debug_monitor = new DebugMonitorServer();
     debug_monitor->Init(core);
+
+#if defined(GOZ_DEBUG_HOOK)
+    goz_agent_start(core);
+#endif
 
     return true;
 }
@@ -253,6 +261,9 @@ void emu_update(void)
 {
     emu_mcp_pump_commands();
     emu_debug_monitor_pump_commands();
+#if defined(GOZ_DEBUG_HOOK)
+    goz_agent_service();
+#endif
 
     if (loading_state.load() != Loading_State_None)
         return;
@@ -292,21 +303,7 @@ void emu_update(void)
     {
         bool breakpoint_hit = false;
         GearlynxCore::GLYNX_Debug_Run debug_run;
-        debug_run.step_debugger = (emu_debug_command == Debug_Command_Step);
-        debug_run.stop_on_breakpoint = !emu_debug_disable_breakpoints;
-        debug_run.stop_on_run_to_breakpoint = true;
-
-        debug_run.skip_interrupts_on_step = config_debug.step_skip_interrupts && (emu_debug_command == Debug_Command_Step);
-        debug_run.stop_on_brk = config_debug.pause_on_brk && !emu_debug_disable_breakpoints;
-        debug_run.brk_value = (u8)(config_debug.pause_on_brk_value & 0xFF);
-        debug_run.brk_trigger_irq = config_debug.pause_on_brk_trigger_irq;
-
-        debug_run.stop_on_irq = 0;
-        for (int i = 0; i < 8; i++)
-        {
-            if (emu_debug_irq_breakpoints[i])
-                debug_run.stop_on_irq = SET_BIT(debug_run.stop_on_irq, i);
-        }
+        fill_debug_run(&debug_run, emu_debug_command == Debug_Command_Step);
 
         bool executed = (emu_debug_command != Debug_Command_None);
 
@@ -420,6 +417,73 @@ void emu_update(void)
     }
 
     emu_debug_monitor_push_frame();
+}
+
+static void fill_debug_run(GearlynxCore::GLYNX_Debug_Run* debug_run, bool step)
+{
+    debug_run->step_debugger = step;
+    debug_run->stop_on_breakpoint = !emu_debug_disable_breakpoints;
+    debug_run->stop_on_run_to_breakpoint = true;
+
+    debug_run->skip_interrupts_on_step = config_debug.step_skip_interrupts && step;
+    debug_run->stop_on_brk = config_debug.pause_on_brk && !emu_debug_disable_breakpoints;
+    debug_run->brk_value = (u8)(config_debug.pause_on_brk_value & 0xFF);
+    debug_run->brk_trigger_irq = config_debug.pause_on_brk_trigger_irq;
+
+    debug_run->stop_on_irq = 0;
+    for (int i = 0; i < 8; i++)
+    {
+        if (emu_debug_irq_breakpoints[i])
+            debug_run->stop_on_irq = SET_BIT(debug_run->stop_on_irq, i);
+    }
+}
+
+/*
+ * OURS. Runs up to frames whole frames now, on this thread, for the GOZ
+ * agent: no audio and no wall clock, so a frame costs only its emulation.
+ * before_frame, when given, runs ahead of each frame and stops the run
+ * by returning false. Stops early on a breakpoint and leaves the
+ * debugger stopped either way. Returns the frames completed.
+ */
+int emu_debug_run_frames(int frames, bool (*before_frame)(void), bool* breakpoint_hit)
+{
+    bool hit = false;
+    int done = 0;
+
+    *breakpoint_hit = false;
+    if (emu_is_empty() || loading_state.load() != Loading_State_None)
+        return 0;
+
+    GearlynxCore::GLYNX_Debug_Run debug_run;
+    fill_debug_run(&debug_run, false);
+
+    core->Pause(false);
+    rewind_commit_seek();
+    emu_debug_monitor_notify_resumed();
+
+    while (done < frames)
+    {
+        if (before_frame && !before_frame())
+            break;
+        int sample_count = 0;
+        hit = core->RunToVBlank(emu_frame_buffer, audio_buffer, &sample_count, &debug_run);
+        if (hit)
+            break;
+        done++;
+        emu_frame_counter++;
+        rewind_push();
+    }
+
+    emu_debug_command = Debug_Command_None;
+    emu_debug_step_frames_pending = 0;
+    emu_debug_pc_changed = true;
+    if (config_debug.dis_look_ahead_count > 0)
+        core->GetM6502()->DisassembleAhead(config_debug.dis_look_ahead_count);
+    update_debug();
+    emu_debug_monitor_notify_stopped(hit, core->GetM6502()->GetState()->PC.GetValue());
+
+    *breakpoint_hit = hit;
+    return done;
 }
 
 static void reset_rewind_timing(void)

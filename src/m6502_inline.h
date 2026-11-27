@@ -29,6 +29,7 @@
 #include "trace_logger.h"
 #if defined(GOZ_DEBUG_HOOK)
 #include "goz_debug.h"
+#include "goz_agent_hook.h"
 #endif
 
 INLINE u32 M6502::RunInstruction()
@@ -62,6 +63,10 @@ INLINE u32 M6502::RunInstruction()
     else
     {
         m_prev_opcode_address = m_s.PC.GetValue();
+#if defined(GOZ_DEBUG_HOOK)
+        if (unlikely(g_goz_agent_armed))
+            goz_agent_on_exec(this, m_memory, m_prev_opcode_address);
+#endif
         u8 opcode = FetchOpcode8();
         m_s.cycles += m_opcode_cycles[opcode];
 
@@ -96,6 +101,12 @@ INLINE u32 M6502::RunInstruction()
         /* After insn: pc = instruction that just ran. true => debugger stop. */
         if (goz_debug_hook(this, m_memory, m_prev_opcode_address))
         {
+            m_cpu_breakpoint_hit = true;
+            SetBreakpointHitAddress(m_prev_opcode_address);
+        }
+        if (unlikely(g_goz_agent_stop))
+        {
+            g_goz_agent_stop = 0;
             m_cpu_breakpoint_hit = true;
             SetBreakpointHitAddress(m_prev_opcode_address);
         }

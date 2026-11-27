@@ -24,6 +24,9 @@
 #include "memory.h"
 #include "m6502.h"
 #include "bus.h"
+#if defined(GOZ_DEBUG_HOOK)
+#include "goz_agent_hook.h"
+#endif
 
 INLINE u8* Memory::GetRAM()
 {
@@ -74,6 +77,10 @@ INLINE void Memory::Write(u16 address, u8 value)
     {
 #if !defined(GLYNX_DISABLE_DISASSEMBLER)
         m_m6502->CheckMemoryBreakpoints(address, false);
+#endif
+#if defined(GOZ_DEBUG_HOOK)
+        if (unlikely(g_goz_agent_armed))
+            goz_agent_on_write(this, address, value);
 #endif
     }
 

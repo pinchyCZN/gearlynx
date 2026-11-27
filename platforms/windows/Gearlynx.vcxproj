@@ -44,6 +44,8 @@
     <ClInclude Include="..\..\src\log.h" />
     <ClInclude Include="..\..\src\m6502.h" />
     <ClInclude Include="..\..\src\goz_debug.h" />
+    <ClInclude Include="..\..\src\goz_agent_hook.h" />
+    <ClInclude Include="..\shared\desktop\goz_agent\goz_agent.h" />
     <ClInclude Include="..\..\src\m6502_inline.h" />
     <ClInclude Include="..\..\src\m6502_names.h" />
     <ClInclude Include="..\..\src\m6502_opcodes_inline.h" />
@@ -144,6 +146,9 @@
     <ClCompile Include="..\..\src\lcd_screen.cpp" />
     <ClCompile Include="..\..\src\m6502.cpp" />
     <ClCompile Include="..\..\src\goz_debug.cpp" />
+    <ClCompile Include="..\shared\desktop\goz_agent\goz_agent.cpp" />
+    <ClCompile Include="..\shared\desktop\goz_agent\goz_agent_cmd.cpp" />
+    <ClCompile Include="..\shared\desktop\goz_agent\goz_agent_probe.cpp" />
     <ClCompile Include="..\..\src\m6502_functors.cpp" />
     <ClCompile Include="..\..\src\m6502_opcodes.cpp" />
     <ClCompile Include="..\..\src\memory.cpp" />

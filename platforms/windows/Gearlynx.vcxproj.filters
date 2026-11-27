@@ -28,6 +28,9 @@
     <Filter Include="desktop\vscode">
       <UniqueIdentifier>{c4d5e6f7-a8b9-4c0d-8e1f-2a3b4c5d6e7f}</UniqueIdentifier>
     </Filter>
+    <Filter Include="desktop\goz_agent">
+      <UniqueIdentifier>{6f1d2c3b-4a59-4e8d-9b7a-0c1d2e3f4a5b}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\shared\desktop\application.h">
@@ -245,6 +248,12 @@
     </ClInclude>
     <ClInclude Include="..\..\src\goz_debug.h">
       <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\goz_agent_hook.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shared\desktop\goz_agent\goz_agent.h">
+      <Filter>desktop\goz_agent</Filter>
     </ClInclude>
     <ClInclude Include="..\..\src\m6502_inline.h">
       <Filter>core</Filter>
@@ -483,6 +492,15 @@
     </ClCompile>
     <ClCompile Include="..\..\src\goz_debug.cpp">
       <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="..\shared\desktop\goz_agent\goz_agent.cpp">
+      <Filter>desktop\goz_agent</Filter>
+    </ClCompile>
+    <ClCompile Include="..\shared\desktop\goz_agent\goz_agent_cmd.cpp">
+      <Filter>desktop\goz_agent</Filter>
+    </ClCompile>
+    <ClCompile Include="..\shared\desktop\goz_agent\goz_agent_probe.cpp">
+      <Filter>desktop\goz_agent</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\m6502_functors.cpp">
       <Filter>core</Filter>

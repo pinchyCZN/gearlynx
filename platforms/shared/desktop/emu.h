@@ -144,6 +144,7 @@ EXTERN void emu_debug_step_frame(void);
 EXTERN void emu_debug_step_frames(int frames);
 EXTERN void emu_debug_break(void);
 EXTERN void emu_debug_continue(void);
+EXTERN int emu_debug_run_frames(int frames, bool (*before_frame)(void), bool* breakpoint_hit);
 EXTERN void emu_set_disassembler_syntax(int syntax);
 EXTERN void emu_save_screenshot(const char* file_path);
 EXTERN void emu_save_sprite(const char* file_path, int index);
