@@ -6,7 +6,7 @@
  *
  *   goz_agent.cpp        the pipe, the mailbox, argument parsing
  *   goz_agent_cmd.cpp    the verbs
- *   goz_agent_probe.cpp  WATCH, HOOK and TRACE, and the core's hooks
+ *   goz_agent_probe.cpp  WATCH, HOOK, TRACE and CALLS, and the core's hooks
  *
  * STATUS and CANCEL answer on the pipe thread. Every other verb waits in
  * a mailbox that goz_agent_service runs on the emulator thread, at the
@@ -68,6 +68,7 @@ extern u16 g_goz_agent_tick_pc;
 void agent_probe_watch(const char* line, AgentReply& r);
 void agent_probe_hook(const char* line, AgentReply& r);
 void agent_probe_trace(const char* line, AgentReply& r);
+void agent_probe_calls(const char* line, AgentReply& r);
 void agent_probe_status(std::string& out);
 
 #endif /* GOZ_AGENT_H */

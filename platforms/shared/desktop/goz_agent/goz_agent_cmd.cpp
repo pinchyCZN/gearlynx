@@ -685,7 +685,8 @@ void agent_cmd_status(std::string& out)
 
 static const char* k_help =
 	"PAUSE CONTINUE WAIT STEP RUN_TO STEPI RESET LOAD READ WRITE DISASM REGS SETREG "
-	"BREAK WATCH HOOK TRACE STATE SCREEN DUMPRAM INPUT AUDIO GOZ TICK MUTE QUIT HELP STATUS CANCEL";
+	"BREAK WATCH HOOK TRACE CALLS STATE SCREEN DUMPRAM INPUT AUDIO GOZ TICK MUTE QUIT HELP STATUS "
+	"CANCEL";
 
 static void report_line(void* ctx, const char* text)
 {
@@ -800,6 +801,8 @@ int agent_cmd_execute(const char* line, AgentReply& r)
 		}
 	} else if (verb == "TRACE") {
 		agent_probe_trace(line, r);
+	} else if (verb == "CALLS") {
+		agent_probe_calls(line, r);
 	} else if (verb == "STATE") {
 		cmd_state(line, r);
 	} else if (verb == "SCREEN") {

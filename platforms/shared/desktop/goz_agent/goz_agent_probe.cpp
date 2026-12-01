@@ -80,6 +80,10 @@ static Memory*                  s_mem;
 
 static int s_live;
 
+/* CALLS: executions per pc while on - a routine's entry pc counts its calls. */
+static u32  s_pc_count[0x10000];
+static bool s_count_on;
+
 static void rearm(void)
 {
 	s_live = 0;
@@ -256,6 +260,9 @@ void goz_agent_on_exec(M6502* cpu, Memory* memory, u16 pc)
 	s_pc = pc;
 	if (pc == g_goz_agent_tick_pc) {
 		g_goz_agent_ticks++;
+	}
+	if (s_count_on) {
+		s_pc_count[pc]++;
 	}
 	if (!s_live) {
 		return;
@@ -457,6 +464,45 @@ void agent_probe_trace(const char* line, AgentReply& r)
 		r.line("%s", s_trace[(s_seq - i) % TRACE_MAX].c_str());
 	}
 	r.ok("TRACE seq=%u", s_seq);
+}
+
+/*
+ * CALLS [on|off] [clear] [list [range=LO-HI]] - executions of each pc
+ * since the clear, while on; the port's CALLS counts goz.c functions the
+ * same way (README-agent 8.3). The count at a routine's entry is its
+ * calls, by JSR or JMP, plus any branch back to that first instruction.
+ */
+void agent_probe_calls(const char* line, AgentReply& r)
+{
+	u16 lo = 0, hi = 0xFFFF;
+	u64 total = 0;
+	int pcs = 0;
+	bool list = agent_flag(line, "list");
+	std::string range;
+
+	if (agent_flag(line, "on")) {
+		s_count_on = true;
+	} else if (agent_flag(line, "off")) {
+		s_count_on = false;
+	}
+	if (agent_flag(line, "clear")) {
+		memset(s_pc_count, 0, sizeof s_pc_count);
+	}
+	if (agent_arg(line, "range", &range) && !agent_arg_range(line, "range", &lo, &hi)) {
+		r.err("CALLS list range=LO-HI");
+		return;
+	}
+	for (u32 pc = lo; pc <= hi; pc++) {
+		if (s_pc_count[pc]) {
+			pcs++;
+			total += s_pc_count[pc];
+			if (list) {
+				r.line("pc=%04x n=%u", pc, s_pc_count[pc]);
+			}
+		}
+	}
+	r.ok("CALLS on=%d tick=%llu pcs=%d execs=%llu", s_count_on ? 1 : 0,
+		(unsigned long long)g_goz_agent_ticks, pcs, (unsigned long long)total);
 }
 
 void agent_probe_status(std::string& out)
