@@ -282,6 +282,7 @@ void config_read(void)
     config_debug.auto_debug_settings = read_bool("Debug", "AutoDebugSettings", false);
     config_debug.goz_god_mode = read_bool("Debug", "GozGodMode", false);
     config_debug.show_goz_level_select = read_bool("Debug", "GozLevelSelect", false);
+    config_debug.show_goz_ship_state = read_bool("Debug", "GozShipState", false);
 
     for (int i = 0; i < config_memory_editor_count; i++)
     {
@@ -544,6 +545,7 @@ void config_write(void)
     write_bool("Debug", "AutoDebugSettings", config_debug.auto_debug_settings);
     write_bool("Debug", "GozGodMode", config_debug.goz_god_mode);
     write_bool("Debug", "GozLevelSelect", config_debug.show_goz_level_select);
+    write_bool("Debug", "GozShipState", config_debug.show_goz_ship_state);
 
     for (int i = 0; i < config_memory_editor_count; i++)
     {

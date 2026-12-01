@@ -1431,6 +1431,14 @@ static void menu_debug(void)
             ImGui::EndTooltip();
         }
 
+        ImGui::MenuItem("GOZ ship state", "", &config_debug.show_goz_ship_state, config_debug.debug);
+        if (ImGui::IsItemHovered())
+        {
+            ImGui::BeginTooltip();
+            ImGui::Text("Weapons $70-$73, ship state $67, lives $82.");
+            ImGui::EndTooltip();
+        }
+
         ImGui::EndMenu();
     }
 #endif

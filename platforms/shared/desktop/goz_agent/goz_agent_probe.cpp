@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "goz_agent.h"
+#include "gui_goz_ship.h"
 #include "goz_agent_hook.h"
 #include "../emu.h"
 
@@ -80,8 +81,14 @@ static Memory*                  s_mem;
 
 static int s_live;
 
-/* CALLS: executions per pc while on - a routine's entry pc counts its calls. */
+/*
+ * CALLS: executions per pc while on - a routine's entry pc counts its calls -
+ * and, apart, the pcs the AI dispatch JMP ($2D) at $165F lands on, read
+ * from $2D at the JMP so an IRQ taken before the target cannot lose one.
+ */
+#define DISPATCH_PC 0x165F
 static u32  s_pc_count[0x10000];
+static u32  s_disp_count[0x10000];
 static bool s_count_on;
 
 static void rearm(void)
@@ -257,12 +264,16 @@ void goz_agent_on_exec(M6502* cpu, Memory* memory, u16 pc)
 
 	s_cpu = cpu;
 	s_mem = memory;
-	s_pc = pc;
-	if (pc == g_goz_agent_tick_pc) {
-		g_goz_agent_ticks++;
-	}
 	if (s_count_on) {
 		s_pc_count[pc]++;
+		if (pc == DISPATCH_PC) {
+			s_disp_count[memory->Read<true>(0x2d) | (memory->Read<true>(0x2e) << 8)]++;
+		}
+	}
+	s_pc = pc;
+	goz_ship_on_exec(memory, pc);
+	if (pc == g_goz_agent_tick_pc) {
+		g_goz_agent_ticks++;
 	}
 	if (!s_live) {
 		return;
@@ -471,6 +482,7 @@ void agent_probe_trace(const char* line, AgentReply& r)
  * since the clear, while on; the port's CALLS counts goz.c functions the
  * same way (README-agent 8.3). The count at a routine's entry is its
  * calls, by JSR or JMP, plus any branch back to that first instruction.
+ * list also answers disp= n= for each pc the AI dispatch landed on.
  */
 void agent_probe_calls(const char* line, AgentReply& r)
 {
@@ -487,6 +499,7 @@ void agent_probe_calls(const char* line, AgentReply& r)
 	}
 	if (agent_flag(line, "clear")) {
 		memset(s_pc_count, 0, sizeof s_pc_count);
+		memset(s_disp_count, 0, sizeof s_disp_count);
 	}
 	if (agent_arg(line, "range", &range) && !agent_arg_range(line, "range", &lo, &hi)) {
 		r.err("CALLS list range=LO-HI");
@@ -499,6 +512,9 @@ void agent_probe_calls(const char* line, AgentReply& r)
 			if (list) {
 				r.line("pc=%04x n=%u", pc, s_pc_count[pc]);
 			}
+		}
+		if (list && s_disp_count[pc]) {
+			r.line("disp=%04x n=%u", pc, s_disp_count[pc]);
 		}
 	}
 	r.ok("CALLS on=%d tick=%llu pcs=%d execs=%llu", s_count_on ? 1 : 0,

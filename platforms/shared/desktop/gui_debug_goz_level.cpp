@@ -1,9 +1,11 @@
 /*
  * Gearlynx - Lynx Emulator
- * GOZ level select — poke dock $87 + password HUD so exit loads that stage.
+ * GOZ level select - poke dock $87 + password HUD so exit loads that stage.
  *
- * Guest: FUN_0d79 stashes idx in $87 and unpacks name to $78..$7B → $74..$77.
- * Exit dock: $2F/$84 ← $87 then load_stage(). Double-click applies the poke.
+ * Guest: FUN_0d79 stashes idx in $87 and unpacks name to $78..$7B -> $74..$77.
+ * Exit dock: $2F/$84 <- $87 then load_stage(). Double-click applies the poke;
+ * with "Start now" ticked it starts the stage at once instead
+ * (goz_agent/gui_goz_ship.cpp).
  */
 
 #define GUI_DEBUG_GOZ_LEVEL_IMPORT
@@ -15,10 +17,11 @@
 #include "gui.h"
 #include "config.h"
 #include "emu.h"
+#include "goz_agent/gui_goz_ship.h"
 
 #include <stdio.h>
 
-/* Password table from game_notes.txt — NULL name = unset (skip). */
+/* Password table from game_notes.txt - NULL name = unset (skip). */
 struct GozLevelEntry
 {
     const char* name; /* 4-letter password, or NULL if invalid */
@@ -91,7 +94,7 @@ static const GozLevelEntry s_goz_levels[] = {
 static const int s_goz_level_count = (int)(sizeof(s_goz_levels) / sizeof(s_goz_levels[0]));
 
 /*
- * Guest FUN_103c: table[idx*2], table[idx*2+1] → $78..$7B reversed nibbles
+ * Guest FUN_103c: table[idx*2], table[idx*2+1] -> $78..$7B reversed nibbles
  * ($78=lo1, $79=hi1, $7A=lo0, $7B=hi0), then dock copies to $74..$77 for HUD.
  */
 static void goz_poke_level(Memory* memory, u8 index)
@@ -163,6 +166,8 @@ void gui_debug_window_goz_level(void)
         ImGui::TextColored(ImVec4(0.9f, 0.7f, 0.3f, 1.0f), "Not dock ($62==0)");
     ImGui::Text("Next stage $87 = $%02X", cur);
     ImGui::TextDisabled("Double-click to poke");
+    static bool s_start_now = false;
+    ImGui::Checkbox("Start now", &s_start_now);
     ImGui::Separator();
 
     ImGui::BeginChild("goz_level_list", ImVec2(0, 0), false);
@@ -180,10 +185,19 @@ void gui_debug_window_goz_level(void)
         {
             if(ImGui::IsMouseDoubleClicked(0) && memory)
             {
-                goz_poke_level(memory, (u8)i);
                 char msg[64];
-                snprintf(msg, sizeof(msg), "GOZ level %s ($%02X) — exit dock to load",
-                    s_goz_levels[i].name, i);
+                if(s_start_now)
+                {
+                    goz_ship_start_stage((u8)i);
+                    snprintf(msg, sizeof(msg), "GOZ level %s ($%02X) - starting",
+                        s_goz_levels[i].name, i);
+                }
+                else
+                {
+                    goz_poke_level(memory, (u8)i);
+                    snprintf(msg, sizeof(msg), "GOZ level %s ($%02X) - exit dock to load",
+                        s_goz_levels[i].name, i);
+                }
                 gui_set_status_message(msg, 3000);
             }
         }

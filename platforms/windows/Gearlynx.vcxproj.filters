@@ -255,6 +255,9 @@
     <ClInclude Include="..\shared\desktop\goz_agent\goz_agent.h">
       <Filter>desktop\goz_agent</Filter>
     </ClInclude>
+    <ClInclude Include="..\shared\desktop\goz_agent\gui_goz_ship.h">
+      <Filter>desktop\goz_agent</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\..\goz_pc\goz_report.h">
       <Filter>desktop\goz_agent</Filter>
     </ClInclude>
@@ -503,6 +506,9 @@
       <Filter>desktop\goz_agent</Filter>
     </ClCompile>
     <ClCompile Include="..\shared\desktop\goz_agent\goz_agent_probe.cpp">
+      <Filter>desktop\goz_agent</Filter>
+    </ClCompile>
+    <ClCompile Include="..\shared\desktop\goz_agent\gui_goz_ship.cpp">
       <Filter>desktop\goz_agent</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\goz_pc\goz_report.c">
