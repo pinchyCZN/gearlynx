@@ -11,6 +11,16 @@
  * Writes by Suzy's sprite engine and by the cart loader do not go
  * through Memory::Write and are not seen by a WATCH.
  *
+ * PATCHES. A PATCH holds bytes at an address: before every instruction
+ * each patch whose bytes differ is written again, so it survives a
+ * STATE load, a RESET and the game's own writes. With old= a byte is
+ * written only while memory holds its old or its new value: a patch
+ * waits through boot until the code it patches is loaded, and does
+ * nothing to other code that a stage load puts at the address. Without
+ * old= it is a pin, written whatever is there. del and clear put old=
+ * back where the patch's bytes still stand. The cheats' names and bytes
+ * live in tools/goz_cheats.py.
+ *
  * TICKS. The game's logic tick starts at LAB_0515 (INC $08) and runs
  * once every few video frames; the port's unit of work is that tick,
  * not a frame. on_exec counts each execution of the tick pc, so the
@@ -32,6 +42,8 @@
 #define COND_MAX   4
 #define TRACE_MAX  8192
 #define DEFAULT_HITS 1000
+#define PATCH_MAX  16
+#define PATCH_LEN  8
 
 int g_goz_agent_armed = 1;
 int g_goz_agent_stop = 0;
@@ -256,6 +268,171 @@ static void hit(Probe& p, const char* what, u8 v, u8 old)
 	}
 }
 
+/* ---- patches ------------------------------------------------------ */
+
+struct Patch
+{
+	bool used;
+	bool has_old;
+	u16  addr;
+	int  len;
+	u8   val[PATCH_LEN];
+	u8   old[PATCH_LEN];
+	char tag[16];
+};
+
+static Patch s_patch[PATCH_MAX];
+static int   s_npatch;
+
+/* 1 if p's bytes stand, 0 if written now, -1 if waiting for old= */
+static int patch_apply(Memory* m, const Patch& p)
+{
+	bool same = true;
+
+	for (int i = 0; i < p.len; i++) {
+		u8 b = m->Read<true>((u16)(p.addr + i));
+		if (b != p.val[i]) {
+			same = false;
+			if (p.has_old && b != p.old[i]) {
+				return -1;
+			}
+		}
+	}
+	if (same) {
+		return 1;
+	}
+	for (int i = 0; i < p.len; i++) {
+		m->Write<true>((u16)(p.addr + i), p.val[i]);
+	}
+	return 0;
+}
+
+static void patch_restore(Memory* m, Patch& p)
+{
+	if (p.has_old) {
+		bool stands = true;
+		for (int i = 0; i < p.len; i++) {
+			stands = stands && m->Read<true>((u16)(p.addr + i)) == p.val[i];
+		}
+		for (int i = 0; stands && i < p.len; i++) {
+			m->Write<true>((u16)(p.addr + i), p.old[i]);
+		}
+	}
+	p.used = false;
+	s_npatch--;
+}
+
+static bool parse_bytes(const std::string& hex, u8* out, int* len)
+{
+	u32 b;
+
+	if (hex.empty() || hex.size() % 2 || hex.size() / 2 > PATCH_LEN) {
+		return false;
+	}
+	for (size_t i = 0; i < hex.size(); i += 2) {
+		if (!agent_parse_hex(hex.substr(i, 2).c_str(), &b)) {
+			return false;
+		}
+		out[i / 2] = (u8)b;
+	}
+	*len = (int)(hex.size() / 2);
+	return true;
+}
+
+static void hexs(char* out, const u8* b, int n)
+{
+	for (int i = 0; i < n; i++) {
+		sprintf(out + 2 * i, "%02x", b[i]);
+	}
+}
+
+void agent_probe_patch(const char* line, AgentReply& r)
+{
+	GearlynxCore* core = emu_get_core();
+	Memory*       m = core ? core->GetMemory() : NULL;
+	std::string   v, tag;
+	long          id;
+
+	if (!m) {
+		r.err("no core");
+		return;
+	}
+	if (agent_flag(line, "add")) {
+		Patch p;
+		u32   addr;
+		int   olen = 0;
+		memset(&p, 0, sizeof(p));
+		if (!agent_arg_hex(line, "addr", &addr) || !agent_arg(line, "new", &v)
+		 || !parse_bytes(v, p.val, &p.len) || addr + p.len > 0x10000) {
+			r.err("PATCH add addr=HEX new=BYTES [old=BYTES] [tag=T] (1-%d bytes)", PATCH_LEN);
+			return;
+		}
+		if (agent_arg(line, "old", &v)) {
+			if (!parse_bytes(v, p.old, &olen) || olen != p.len) {
+				r.err("old= must be as long as new=");
+				return;
+			}
+			p.has_old = true;
+		}
+		p.addr = (u16)addr;
+		if (agent_arg(line, "tag", &tag)) {
+			snprintf(p.tag, sizeof(p.tag), "%s", tag.c_str());
+		}
+		for (int i = 0; i < PATCH_MAX; i++) {
+			if (!s_patch[i].used) {
+				p.used = true;
+				s_patch[i] = p;
+				s_npatch++;
+				int st = patch_apply(m, p);
+				r.ok("PATCH add id=%d addr=$%04x len=%d %s", i, p.addr, p.len,
+					 st < 0 ? "waiting" : "on");
+				return;
+			}
+		}
+		r.err("PATCH: all %d slots used", PATCH_MAX);
+		return;
+	}
+	if (agent_flag(line, "del")) {
+		int n = 0;
+		bool by_id = agent_arg_num(line, "id", &id);
+		bool by_tag = agent_arg(line, "tag", &tag);
+		if (!by_id && !by_tag) {
+			r.err("PATCH del id=N | tag=T");
+			return;
+		}
+		for (int i = 0; i < PATCH_MAX; i++) {
+			if (s_patch[i].used && ((by_id && i == id) || (by_tag && tag == s_patch[i].tag))) {
+				patch_restore(m, s_patch[i]);
+				n++;
+			}
+		}
+		r.ok("PATCH del count=%d", n);
+		return;
+	}
+	if (agent_flag(line, "clear")) {
+		for (int i = 0; i < PATCH_MAX; i++) {
+			if (s_patch[i].used) {
+				patch_restore(m, s_patch[i]);
+			}
+		}
+		r.ok("PATCH clear");
+		return;
+	}
+	for (int i = 0; i < PATCH_MAX; i++) {
+		const Patch& p = s_patch[i];
+		char nv[2 * PATCH_LEN + 1] = "", ov[2 * PATCH_LEN + 1] = "-";
+		if (!p.used) {
+			continue;
+		}
+		hexs(nv, p.val, p.len);
+		if (p.has_old) {
+			hexs(ov, p.old, p.len);
+		}
+		r.line("id=%d addr=$%04x new=%s old=%s tag=%s", i, p.addr, nv, ov, p.tag);
+	}
+	r.ok("PATCH count=%d", s_npatch);
+}
+
 /* ---- the core's hooks --------------------------------------------- */
 
 void goz_agent_on_exec(M6502* cpu, Memory* memory, u16 pc)
@@ -264,6 +441,11 @@ void goz_agent_on_exec(M6502* cpu, Memory* memory, u16 pc)
 
 	s_cpu = cpu;
 	s_mem = memory;
+	for (int i = 0; s_npatch && i < PATCH_MAX; i++) {
+		if (s_patch[i].used) {
+			patch_apply(memory, s_patch[i]);
+		}
+	}
 	if (s_count_on) {
 		s_pc_count[pc]++;
 		if (pc == DISPATCH_PC) {
@@ -535,6 +717,6 @@ void agent_probe_status(std::string& out)
 			}
 		}
 	}
-	sprintf(buf, " watches=%d hooks=%d seq=%u", w, h, s_seq);
+	sprintf(buf, " watches=%d hooks=%d patches=%d seq=%u", w, h, s_npatch, s_seq);
 	out += buf;
 }

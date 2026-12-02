@@ -9,19 +9,26 @@
 #include "memory.h"
 
 static bool s_godmode = false;
+static bool s_restore = false;
 
 static void wb(Memory* m, u16 a, u8 v) { m->Write<true>(a, v); }
 
+/*
+ * On: $2381 CLC (always miss) before every instruction. Off: SEC
+ * (retail) once, so the agent's PATCH of the same byte is left alone.
+ */
 static void patch_game(Memory* m)
 {
-	if (s_godmode)
-		wb(m, 0x2381, 0x18); /* CLC = always miss */
-	else
-		wb(m, 0x2381, 0x38); /* SEC = retail */
+	if (s_godmode) {
+		wb(m, 0x2381, 0x18);
+	} else if (s_restore) {
+		wb(m, 0x2381, 0x38);
+		s_restore = false;
+	}
 }
 
 bool goz_godmode_get(void) { return s_godmode; }
-void goz_godmode_set(bool enabled) { s_godmode = enabled; }
+void goz_godmode_set(bool enabled) { s_restore = s_godmode && !enabled; s_godmode = enabled; }
 void goz_godmode_toggle(void) { goz_godmode_set(!s_godmode); }
 
 void goz_debug_notify_state_load(void) {}
