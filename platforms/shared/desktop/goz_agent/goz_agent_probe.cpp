@@ -40,7 +40,7 @@
 #define PROBE_MAX  32
 #define LOG_MAX    8
 #define COND_MAX   4
-#define TRACE_MAX  8192
+#define TRACE_MAX  131072
 #define DEFAULT_HITS 1000
 #define PATCH_MAX  16
 #define PATCH_LEN  8
