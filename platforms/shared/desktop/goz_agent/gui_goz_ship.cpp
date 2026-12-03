@@ -15,6 +15,9 @@
  * puts the JSR back and writes the stage, its password digits and -
  * once Apply has been pressed - the ship state, so $07C3 loads the stage
  * with them. tools/goz_start.py does the same through the agent pipe.
+ * It needs the Debug build's exec hook, and the game code at $0509,
+ * which the cart loader puts there about 700 frames after power-on;
+ * a start refused for either reason says why and changes nothing.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -122,13 +125,28 @@ void gui_goz_ship_window(void)
 	ImGui::End();
 }
 
-void goz_ship_start_stage(u8 stage)
+const char* goz_ship_start_stage(u8 stage)
 {
+	static const u8 boot[12] = { 0xA2, 0xFF, 0x9A, 0x20, 0x65, 0x07, 0x20, 0x4B, 0x0C, 0x20, 0xC3, 0x07 };
 	GearlynxCore* core = emu_get_core();
 	Memory*       memory = memory_of_core();
 
-	if (!core || !memory || s_start_pending) {
-		return;
+#if !defined(GOZ_DEBUG_HOOK)
+	return "needs the Debug build";
+#endif
+	if (!core || !memory) {
+		return "no game loaded";
+	}
+	if (s_start_pending) {
+		s_start_pending = false;
+		for (int i = 0; i < 3; i++) {
+			memory->Write<true>(MENU_CALL + i, s_menu_bytes[i]);
+		}
+	}
+	for (int i = 0; i < 12; i++) {
+		if (memory->Read(START_PC + i) != boot[i]) {
+			return "game code not loaded yet";
+		}
 	}
 	M6502::M6502_State* cpu = core->GetM6502()->GetState();
 
@@ -141,6 +159,7 @@ void goz_ship_start_stage(u8 stage)
 	cpu->S.SetValue(0xFF);
 	cpu->P.SetValue((u8)(cpu->P.GetValue() & ~0x0C));
 	cpu->PC.SetValue(START_PC);
+	return NULL;
 }
 
 void goz_ship_on_exec(Memory* memory, u16 pc)

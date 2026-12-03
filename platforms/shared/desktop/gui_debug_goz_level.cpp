@@ -188,9 +188,13 @@ void gui_debug_window_goz_level(void)
                 char msg[64];
                 if(s_start_now)
                 {
-                    goz_ship_start_stage((u8)i);
-                    snprintf(msg, sizeof(msg), "GOZ level %s ($%02X) - starting",
-                        s_goz_levels[i].name, i);
+                    const char* err = goz_ship_start_stage((u8)i);
+                    if(err)
+                        snprintf(msg, sizeof(msg), "GOZ level %s: not started - %s",
+                            s_goz_levels[i].name, err);
+                    else
+                        snprintf(msg, sizeof(msg), "GOZ level %s ($%02X) - starting",
+                            s_goz_levels[i].name, i);
                 }
                 else
                 {

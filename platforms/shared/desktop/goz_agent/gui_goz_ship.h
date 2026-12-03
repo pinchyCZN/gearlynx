@@ -8,7 +8,7 @@
 #include "gearlynx.h"
 
 void gui_goz_ship_window(void);
-void goz_ship_start_stage(u8 stage);
+const char* goz_ship_start_stage(u8 stage);
 void goz_ship_on_exec(Memory* memory, u16 pc);
 
 #endif /* GUI_GOZ_SHIP_H */
