@@ -691,6 +691,8 @@ bool GearlynxCore::LoadState(std::istream& stream)
     m_input->LoadState(stream);
     m_media->LoadState(stream, header.version);
 
+    m_bus->Reset(); // GOZ: pending bus cycles are not saved; a load must not inherit the last run's
+
     return true;
 }
 
