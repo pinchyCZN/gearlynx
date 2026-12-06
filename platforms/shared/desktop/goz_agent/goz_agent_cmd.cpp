@@ -38,15 +38,18 @@
 static GearlynxCore* s_core;
 static DebugAdapter* s_adapter;
 
-enum { LATER_NONE, LATER_IDLE, LATER_STEPI, LATER_WAIT };
+enum { LATER_NONE, LATER_IDLE, LATER_STEPI, LATER_WAIT, LATER_GOLDEN };
 static int       s_later;
 static int       s_later_left;
 static ULONGLONG s_later_until;
 
-static const struct { const char* name; GLYNX_Keys key; } k_keys[] = {
-	{ "up", GLYNX_KEY_UP }, { "down", GLYNX_KEY_DOWN }, { "left", GLYNX_KEY_LEFT },
-	{ "right", GLYNX_KEY_RIGHT }, { "a", GLYNX_KEY_A }, { "b", GLYNX_KEY_B },
-	{ "opt1", GLYNX_KEY_OPTION1 }, { "opt2", GLYNX_KEY_OPTION2 }, { "pause", GLYNX_KEY_PAUSE },
+/* fcb0/fcb1: the key's bit in $FCB0 (JOYSTICK) and $FCB1 (SWITCHES) */
+static const struct { const char* name; GLYNX_Keys key; u8 fcb0, fcb1; } k_keys[] = {
+	{ "up", GLYNX_KEY_UP, 0x40, 0 }, { "down", GLYNX_KEY_DOWN, 0x80, 0 },
+	{ "left", GLYNX_KEY_LEFT, 0x10, 0 }, { "right", GLYNX_KEY_RIGHT, 0x20, 0 },
+	{ "a", GLYNX_KEY_A, 0x01, 0 }, { "b", GLYNX_KEY_B, 0x02, 0 },
+	{ "opt1", GLYNX_KEY_OPTION1, 0x08, 0 }, { "opt2", GLYNX_KEY_OPTION2, 0x04, 0 },
+	{ "pause", GLYNX_KEY_PAUSE, 0, 0x01 },
 };
 #define KEY_COUNT ((int)(sizeof k_keys / sizeof k_keys[0]))
 
@@ -283,6 +286,35 @@ static void run_ticks(const char* verb, long n, long max, AgentReply& r, unsigne
 		(unsigned long long)g_goz_agent_ticks, frames, frame(), pc(),
 		(until ? g_goz_agent_ticks >= until : done == n) ? "done" : agent_cancelled() ? "cancel"
 		: hit ? "break" : "no-tick");
+}
+
+bool agent_keys_parse(const std::string& text, u32* keys)
+{
+	return parse_keys(text, keys);
+}
+
+void agent_keys_hold(u32 keys, u8* fcb0, u8* fcb1)
+{
+	hold(keys);
+	*fcb0 = *fcb1 = 0;
+	for (int k = 0; k < KEY_COUNT; k++) {
+		if (keys & (1u << k)) {
+			*fcb0 |= k_keys[k].fcb0;
+			*fcb1 |= k_keys[k].fcb1;
+		}
+	}
+}
+
+/* OURS. One tick of STEP ticks=1: run to the next arrival at the tick pc. */
+int agent_run_tick(long max, bool* reached)
+{
+	bool hit = false;
+	int  frames;
+
+	s_core->GetM6502()->AddRunToBreakpoint(g_goz_agent_tick_pc);
+	frames = emu_debug_run_frames((int)max, before_frame, &hit);
+	*reached = hit && pc() == g_goz_agent_tick_pc;
+	return frames;
 }
 
 static void cmd_step(const char* line, AgentReply& r)
@@ -685,7 +717,8 @@ void agent_cmd_status(std::string& out)
 
 static const char* k_help =
 	"PAUSE CONTINUE WAIT STEP RUN_TO STEPI RESET LOAD READ WRITE DISASM REGS SETREG "
-	"BREAK WATCH HOOK TRACE CALLS STATE SCREEN DUMPRAM INPUT AUDIO GOZ TICK MUTE PATCH QUIT HELP STATUS "
+	"BREAK WATCH HOOK TRACE CALLS STATE SCREEN DUMPRAM GOLDEN INPUT AUDIO GOZ TICK MUTE PATCH QUIT HELP "
+	"STATUS "
 	"CANCEL";
 
 static void report_line(void* ctx, const char* text)
@@ -809,6 +842,10 @@ int agent_cmd_execute(const char* line, AgentReply& r)
 		cmd_screen(line, r);
 	} else if (verb == "DUMPRAM") {
 		cmd_dumpram(line, r);
+	} else if (verb == "GOLDEN") {
+		if (need_rom(r) && need_idle(r) && agent_golden_start(line, s_core, r)) {
+			s_later = LATER_GOLDEN;
+		}
 	} else if (verb == "INPUT") {
 		cmd_input(line, r);
 	} else if (verb == "GOZ") {
@@ -846,6 +883,9 @@ int agent_cmd_poll(AgentReply& r)
 {
 	bool idle = emu_is_debug_idle();
 
+	if (s_later == LATER_GOLDEN) {
+		return agent_golden_poll(r);
+	}
 	if (s_later == LATER_STEPI) {
 		if (idle && s_later_left > 0) {
 			s_later_left--;

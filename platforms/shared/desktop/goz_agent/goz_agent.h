@@ -7,6 +7,7 @@
  *   goz_agent.cpp        the pipe, the mailbox, argument parsing
  *   goz_agent_cmd.cpp    the verbs
  *   goz_agent_probe.cpp  WATCH, HOOK, TRACE, CALLS and PATCH, and the core's hooks
+ *   goz_agent_golden.cpp GOLDEN, a whole recording's RAM per tick to a file
  *
  * STATUS and CANCEL answer on the pipe thread. Every other verb waits in
  * a mailbox that goz_agent_service runs on the emulator thread, at the
@@ -71,5 +72,16 @@ void agent_probe_trace(const char* line, AgentReply& r);
 void agent_probe_calls(const char* line, AgentReply& r);
 void agent_probe_patch(const char* line, AgentReply& r);
 void agent_probe_status(std::string& out);
+
+/* goz_agent_cmd.cpp, for GOLDEN: keys and one tick as STEP runs them */
+bool agent_keys_parse(const std::string& text, u32* keys);
+void agent_keys_hold(u32 keys, u8* fcb0, u8* fcb1);
+int  agent_run_tick(long max, bool* reached);
+
+/* goz_agent_golden.cpp */
+extern int g_goz_golden_on;
+bool agent_golden_start(const char* line, GearlynxCore* core, AgentReply& r);
+int  agent_golden_poll(AgentReply& r);
+void agent_golden_on_exec(M6502* cpu, u16 pc);
 
 #endif /* GOZ_AGENT_H */

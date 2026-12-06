@@ -508,6 +508,9 @@
     <ClCompile Include="..\shared\desktop\goz_agent\goz_agent_probe.cpp">
       <Filter>desktop\goz_agent</Filter>
     </ClCompile>
+    <ClCompile Include="..\shared\desktop\goz_agent\goz_agent_golden.cpp">
+      <Filter>desktop\goz_agent</Filter>
+    </ClCompile>
     <ClCompile Include="..\shared\desktop\goz_agent\gui_goz_ship.cpp">
       <Filter>desktop\goz_agent</Filter>
     </ClCompile>

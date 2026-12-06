@@ -453,6 +453,9 @@ void goz_agent_on_exec(M6502* cpu, Memory* memory, u16 pc)
 		}
 	}
 	s_pc = pc;
+	if (g_goz_golden_on) {
+		agent_golden_on_exec(cpu, pc);
+	}
 	goz_ship_on_exec(memory, pc);
 	if (pc == g_goz_agent_tick_pc) {
 		g_goz_agent_ticks++;
