@@ -64,7 +64,7 @@ int  agent_cmd_poll(AgentReply& r);
 void agent_cmd_status(std::string& out);
 
 /* goz_agent_probe.cpp. Ticks: executions of a tick pc ($0515 by default). */
-#define GOZ_TICK_PC_MAX 4
+#define GOZ_TICK_PC_MAX 8
 extern u64 g_goz_agent_ticks;
 extern u16 g_goz_agent_tick_pcs[GOZ_TICK_PC_MAX];
 extern int g_goz_agent_tick_npc;
