@@ -23,9 +23,16 @@
  *
  * TICKS. The game's logic tick starts at LAB_0515 (INC $08) and runs
  * once every few video frames; the port's unit of work is that tick,
- * not a frame. on_exec counts each execution of the tick pc, so the
+ * not a frame. on_exec counts each execution of a tick pc, so the
  * core's hooks stay armed whenever the agent runs: ticks are counted
  * whether or not a probe is set.
+ *
+ * The tick pcs are a list (TICK pc=0515,0F9D,0FAE): every guest loop
+ * pass - gameplay's $0515, the screens' FUN_0f9d and FUN_0fae - is one
+ * tick of the port.
+ * One pc runs to it with the core's run-to breakpoint; a list stops
+ * through goz_agent_after_exec, which goz_debug_hook calls after each
+ * instruction - the point where the core checks a run-to breakpoint.
  */
 #include <stdio.h>
 #include <string.h>
@@ -48,7 +55,27 @@
 int g_goz_agent_armed = 1;
 int g_goz_agent_stop = 0;
 u64 g_goz_agent_ticks = 0;
-u16 g_goz_agent_tick_pc = 0x0515;
+u16 g_goz_agent_tick_pcs[GOZ_TICK_PC_MAX] = { 0x0515 };
+int g_goz_agent_tick_npc = 1;
+int g_goz_agent_tick_run = 0;
+
+/* OURS. Is pc one of the tick pcs? */
+bool agent_is_tick_pc(u16 pc)
+{
+	for (int i = 0; i < g_goz_agent_tick_npc; i++) {
+		if (g_goz_agent_tick_pcs[i] == pc) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/* OURS. After an instruction, next_pc the one to run: true stops there, a
+ * tick pc of a list while a tick run is on. */
+bool goz_agent_after_exec(u16 next_pc)
+{
+	return g_goz_agent_tick_run && g_goz_agent_tick_npc > 1 && agent_is_tick_pc(next_pc);
+}
 
 enum { OPD_V, OPD_OLD, OPD_A, OPD_X, OPD_Y, OPD_S, OPD_P, OPD_PC, OPD_MEM, OPD_MEMW };
 
@@ -457,7 +484,7 @@ void goz_agent_on_exec(M6502* cpu, Memory* memory, u16 pc)
 		agent_golden_on_exec(cpu, pc);
 	}
 	goz_ship_on_exec(memory, pc);
-	if (pc == g_goz_agent_tick_pc) {
+	if (agent_is_tick_pc(pc)) {
 		g_goz_agent_ticks++;
 	}
 	if (!s_live) {

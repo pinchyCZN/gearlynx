@@ -63,9 +63,13 @@ int  agent_cmd_execute(const char* line, AgentReply& r);
 int  agent_cmd_poll(AgentReply& r);
 void agent_cmd_status(std::string& out);
 
-/* goz_agent_probe.cpp. Ticks: executions of the tick pc ($0515). */
+/* goz_agent_probe.cpp. Ticks: executions of a tick pc ($0515 by default). */
+#define GOZ_TICK_PC_MAX 4
 extern u64 g_goz_agent_ticks;
-extern u16 g_goz_agent_tick_pc;
+extern u16 g_goz_agent_tick_pcs[GOZ_TICK_PC_MAX];
+extern int g_goz_agent_tick_npc;
+extern int g_goz_agent_tick_run;
+bool agent_is_tick_pc(u16 pc);
 void agent_probe_watch(const char* line, AgentReply& r);
 void agent_probe_hook(const char* line, AgentReply& r);
 void agent_probe_trace(const char* line, AgentReply& r);

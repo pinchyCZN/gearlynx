@@ -41,6 +41,7 @@ static DebugAdapter* s_adapter;
 enum { LATER_NONE, LATER_IDLE, LATER_STEPI, LATER_WAIT, LATER_GOLDEN };
 static int       s_later;
 static int       s_later_left;
+static bool      s_last_hit; /* agent_run_tick: emu_debug_run_frames stopped on a hit */
 static ULONGLONG s_later_until;
 
 /* fcb0/fcb1: the key's bit in $FCB0 (JOYSTICK) and $FCB1 (SWITCHES) */
@@ -275,9 +276,11 @@ static void run_ticks(const char* verb, long n, long max, AgentReply& r, unsigne
 		n = 1000000;
 	}
 	while ((until ? g_goz_agent_ticks < until : done < n) && !agent_cancelled()) {
-		s_core->GetM6502()->AddRunToBreakpoint(g_goz_agent_tick_pc);
-		frames += emu_debug_run_frames((int)max, before_frame, &hit);
-		if (!hit || pc() != g_goz_agent_tick_pc) {
+		bool reached;
+
+		frames += agent_run_tick(max, &reached);
+		hit = s_last_hit;
+		if (!reached) {
 			break;
 		}
 		done++;
@@ -305,15 +308,20 @@ void agent_keys_hold(u32 keys, u8* fcb0, u8* fcb1)
 	}
 }
 
-/* OURS. One tick of STEP ticks=1: run to the next arrival at the tick pc. */
+/* OURS. One tick of STEP ticks=1: run to the next arrival at a tick pc. */
 int agent_run_tick(long max, bool* reached)
 {
 	bool hit = false;
 	int  frames;
 
-	s_core->GetM6502()->AddRunToBreakpoint(g_goz_agent_tick_pc);
+	if (g_goz_agent_tick_npc == 1) {
+		s_core->GetM6502()->AddRunToBreakpoint(g_goz_agent_tick_pcs[0]);
+	}
+	g_goz_agent_tick_run = 1;
 	frames = emu_debug_run_frames((int)max, before_frame, &hit);
-	*reached = hit && pc() == g_goz_agent_tick_pc;
+	g_goz_agent_tick_run = 0;
+	s_last_hit = hit;
+	*reached = hit && agent_is_tick_pc(pc());
 	return frames;
 }
 
@@ -747,18 +755,43 @@ static void cmd_goz(const char* line, AgentReply& r)
 	r.ok("GOZ tick=%llu %s", (unsigned long long)g_goz_agent_ticks, head);
 }
 
-/* OURS. TICK [pc=HEX] [zero]: the tick pc and count. */
+/* OURS. TICK [pc=HEX[,HEX...]] [zero]: the tick pcs and count. */
 static void cmd_tick(const char* line, AgentReply& r)
 {
-	u32 v;
+	std::string list, out;
+	char        buf[8];
 
-	if (agent_arg_hex(line, "pc", &v) && v <= 0xFFFF) {
-		g_goz_agent_tick_pc = (u16)v;
+	if (agent_arg(line, "pc", &list)) {
+		u16 pcs[GOZ_TICK_PC_MAX];
+		int n = 0;
+		size_t at = 0;
+
+		while (at <= list.size()) {
+			size_t end = list.find(',', at);
+			u32 v;
+
+			if (end == std::string::npos) {
+				end = list.size();
+			}
+			if (n == GOZ_TICK_PC_MAX || !agent_parse_hex(list.substr(at, end - at).c_str(), &v)
+					|| v > 0xFFFF) {
+				r.err("TICK pc= takes 1-%d hex addresses, comma-separated", GOZ_TICK_PC_MAX);
+				return;
+			}
+			pcs[n++] = (u16)v;
+			at = end + 1;
+		}
+		memcpy(g_goz_agent_tick_pcs, pcs, sizeof pcs[0] * n);
+		g_goz_agent_tick_npc = n;
 	}
 	if (agent_flag(line, "zero")) {
 		g_goz_agent_ticks = 0;
 	}
-	r.ok("TICK tick=%llu pc=$%04x frame=%llu", (unsigned long long)g_goz_agent_ticks, g_goz_agent_tick_pc, frame());
+	for (int i = 0; i < g_goz_agent_tick_npc; i++) {
+		sprintf(buf, "%s$%04x", i ? "," : "", g_goz_agent_tick_pcs[i]);
+		out += buf;
+	}
+	r.ok("TICK tick=%llu pc=%s frame=%llu", (unsigned long long)g_goz_agent_ticks, out.c_str(), frame());
 }
 
 int agent_cmd_execute(const char* line, AgentReply& r)

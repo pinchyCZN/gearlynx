@@ -33,12 +33,23 @@ void goz_godmode_toggle(void) { goz_godmode_set(!s_godmode); }
 
 void goz_debug_notify_state_load(void) {}
 
+#if defined(GOZ_DEBUG_HOOK)
+bool goz_agent_after_exec(u16 next_pc);
+#endif
+
+/* After each instruction: the godmode patch, and true at a tick pc of the
+ * agent's list (goz_agent_probe.cpp TICKS) to stop there. */
 bool goz_debug_hook(M6502* cpu, Memory* memory, u16 pc)
 {
-	(void)cpu;
 	(void)pc;
 	if (!memory)
 		return false;
 	patch_game(memory);
+#if defined(GOZ_DEBUG_HOOK)
+	if (goz_agent_after_exec(cpu->GetState()->PC.GetValue()))
+		return true;
+#else
+	(void)cpu;
+#endif
 	return false;
 }
